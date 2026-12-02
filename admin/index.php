@@ -1111,7 +1111,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             $pdo->rollBack();
         }
         error_log('[Admin Index Action Error] ' . $e->getMessage());
-        setFlash('danger', 'Lỗi hệ thống: ' . $e->getMessage());
+        setFlash('danger', 'Lỗi hệ thống khi xử lý thao tác. Vui lòng thử lại sau.');
     }
 
     $targetHash = '';

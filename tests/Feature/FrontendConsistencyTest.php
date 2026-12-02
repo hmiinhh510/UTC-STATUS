@@ -96,6 +96,23 @@ class FrontendConsistencyTest extends TestCase {
         );
     }
 
+    public function testAdminActionErrorsAreLoggedButShownGenerically(): void {
+        $adminSource = file_get_contents(__DIR__ . '/../../admin/index.php');
+        $this->assertTrue(is_string($adminSource));
+        $this->assertStringContainsString(
+            "error_log('[Admin Index Action Error] ' . \$e->getMessage());",
+            $adminSource
+        );
+        $this->assertStringContainsString(
+            "setFlash('danger', 'Lỗi hệ thống khi xử lý thao tác. Vui lòng thử lại sau.');",
+            $adminSource
+        );
+        $this->assertFalse(
+            str_contains($adminSource, "setFlash('danger', 'Lỗi hệ thống: ' . \$e->getMessage());"),
+            'Raw database exception messages must not be sent to the browser.'
+        );
+    }
+
     public function testPreRenderedMetricsConsistencyAcrossAllThreeRoles(): void {
         $roles = [
             'admin'   => ['admin_id' => 1, 'admin_name' => 'Admin User', 'admin_role' => 'admin'],

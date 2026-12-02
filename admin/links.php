@@ -1,5 +1,19 @@
 <?php
 declare(strict_types=1);
+if (session_status() === PHP_SESSION_NONE) {
+  session_start();
+}
+
+if (!isset($_SESSION['admin_id'])) {
+  header('Location: login.php');
+  exit;
+}
+
+if (($_SESSION['admin_role'] ?? '') === 'student') {
+  header('Location: ../index.php');
+  exit;
+}
+
 header('Content-Type: text/html; charset=UTF-8');
 
 /**

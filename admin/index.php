@@ -1163,7 +1163,7 @@ $maintenancesStmt = $pdo->query(
 $maintenances = $maintenancesStmt->fetchAll();
 
 // Fetch Subscriptions (All)
-$subscribers = $pdo->query('SELECT * FROM subscriptions ORDER BY created_at DESC LIMIT 50')->fetchAll();
+$subscribers = $pdo->query('SELECT * FROM subscriptions ORDER BY created_at DESC LIMIT 200')->fetchAll();
 
 // Fetch Users (All Accounts: Sinh viên, Editor, Admin)
 $totalUsersCount = (int) $pdo->query('SELECT COUNT(*) FROM users')->fetchColumn();
@@ -3138,8 +3138,41 @@ $aiSettings = loadAiSettings();
 
             <!-- 3. SUBTAB: ĐĂNG KÝ NHẬN THÔNG BÁO (SUBSCRIPTIONS) -->
             <div class="tab-pane fade" id="subtab-subscriptions">
+              <!-- Bộ lọc danh sách đăng ký nhận thông báo -->
+              <div class="row g-2 align-items-center mb-3">
+                <div class="col-md-4">
+                  <div class="input-group input-group-sm">
+                    <span class="input-group-text"><i class="fa-solid fa-magnifying-glass"></i></span>
+                    <input type="text" id="subSearchInput" class="form-control" placeholder="Tìm theo email / webhook..." oninput="filterSubscribersTable()" />
+                  </div>
+                </div>
+                <div class="col-md-2">
+                  <select id="subTypeFilter" class="form-select form-select-sm" onchange="filterSubscribersTable()">
+                    <option value="all">-- Tất cả kênh --</option>
+                    <option value="email">📧 Email</option>
+                    <option value="slack">💬 Slack</option>
+                  </select>
+                </div>
+                <div class="col-md-3">
+                  <select id="subStatusFilter" class="form-select form-select-sm" onchange="filterSubscribersTable()">
+                    <option value="all">-- Tất cả trạng thái --</option>
+                    <option value="verified">✅ Đã xác thực</option>
+                    <option value="pending">⏳ Chờ xác thực</option>
+                  </select>
+                </div>
+                <div class="col-md-3 d-flex align-items-center justify-content-end gap-2">
+                  <button type="button" class="btn btn-sm btn-outline-secondary" onclick="resetSubscriberFilters()" title="Đặt lại bộ lọc">
+                    <i class="fa-solid fa-rotate-left"></i>
+                  </button>
+                  <button type="button" class="btn btn-sm btn-outline-teal text-nowrap" onclick="exportSubscribersCsv()" title="Xuất CSV danh sách đăng ký">
+                    <i class="fa-solid fa-file-csv me-1"></i>Xuất CSV
+                  </button>
+                  <span class="badge bg-light text-secondary border text-nowrap" id="subVisibleCount"><?= count($subscribers) ?>/<?= count($subscribers) ?></span>
+                </div>
+              </div>
+
               <div class="table-responsive admin-table border">
-                <table class="table align-middle mb-0">
+                <table class="table align-middle mb-0" id="subscribersTable">
                   <thead>
                     <tr>
                       <th>ID</th>
@@ -3158,7 +3191,11 @@ $aiSettings = loadAiSettings();
                         </td>
                       </tr>
                     <?php else: foreach ($subscribers as $sub): ?>
-                      <tr>
+                      <tr class="subscriber-row"
+                          data-sub-id="<?= (int)$sub['id'] ?>"
+                          data-type="<?= htmlspecialchars($sub['type'] ?? 'email') ?>"
+                          data-verified="<?= !empty($sub['verified']) ? 'verified' : 'pending' ?>"
+                          data-search="<?= htmlspecialchars(mb_strtolower(($sub['endpoint'] ?? '') . ' ' . ($sub['type'] ?? ''))) ?>">
                         <td><code>#<?= $sub['id'] ?></code></td>
                         <td>
                           <?php if ($sub['type'] === 'slack'): ?>
@@ -4605,6 +4642,64 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
     downloadCsvFile(
       'Nhat_Ky_Hoat_Dong_UTH_STATUS_' + new Date().toISOString().slice(0, 10) + '.csv',
       ['ID', 'Thời Gian', 'Người Thực Hiện', 'Hành Động', 'Đối Tượng', 'Mã Đối Tượng', 'Chi Tiết', 'IP'],
+      rowsToExport
+    );
+  }
+
+  function filterSubscribersTable() {
+    const searchVal = (document.getElementById('subSearchInput')?.value || '').trim().toLowerCase();
+    const typeVal = document.getElementById('subTypeFilter')?.value || 'all';
+    const statusVal = document.getElementById('subStatusFilter')?.value || 'all';
+    const rows = document.querySelectorAll('#subscribersTable tbody tr.subscriber-row');
+    let visible = 0;
+
+    rows.forEach(r => {
+      const rType = r.getAttribute('data-type') || '';
+      const rVerified = r.getAttribute('data-verified') || '';
+      const rSearch = r.getAttribute('data-search') || '';
+
+      const show = (typeVal === 'all' || rType === typeVal)
+        && (statusVal === 'all' || rVerified === statusVal)
+        && (!searchVal || rSearch.includes(searchVal));
+
+      r.style.display = show ? '' : 'none';
+      if (show) visible++;
+    });
+
+    const badge = document.getElementById('subVisibleCount');
+    if (badge) badge.textContent = `${visible}/${rows.length}`;
+  }
+
+  function resetSubscriberFilters() {
+    const q = document.getElementById('subSearchInput');
+    const t = document.getElementById('subTypeFilter');
+    const s = document.getElementById('subStatusFilter');
+    if (q) q.value = '';
+    if (t) t.value = 'all';
+    if (s) s.value = 'all';
+    filterSubscribersTable();
+  }
+
+  function exportSubscribersCsv() {
+    const subsData = <?= json_encode($subscribers, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
+    const visibleIds = new Set(
+      Array.from(document.querySelectorAll('#subscribersTable tbody tr.subscriber-row'))
+        .filter(r => r.style.display !== 'none')
+        .map(r => parseInt(r.getAttribute('data-sub-id') || '0', 10))
+    );
+    const rowsToExport = subsData
+      .filter(s => visibleIds.size === 0 ? false : visibleIds.has(parseInt(s.id || '0', 10)))
+      .map(s => [
+        s.id || '',
+        s.type || 'email',
+        s.endpoint || '',
+        Number(s.verified) === 1 ? 'Đã xác thực' : 'Chờ xác thực',
+        s.created_at || ''
+      ]);
+
+    downloadCsvFile(
+      'Danh_Sach_Subscribers_UTH_STATUS_' + new Date().toISOString().slice(0, 10) + '.csv',
+      ['ID', 'Kênh', 'Địa Chỉ Nhận', 'Trạng Thái', 'Ngày Đăng Ký'],
       rowsToExport
     );
   }

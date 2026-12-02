@@ -1940,11 +1940,16 @@ $aiSettings = loadAiSettings();
               <h5 class="fw-800 text-danger mb-0">Quản Lý Sự Cố Hệ Thống</h5>
               <p class="text-muted small mb-0">Tạo sự cố mới, cập nhật tiến độ khắc phục và đóng sự cố.</p>
             </div>
-            <?php if ($adminRole !== 'student'): ?>
-            <button class="btn btn-sm btn-danger fw-600" data-bs-toggle="modal" data-bs-target="#modalAddIncident">
-              <i class="fa-solid fa-plus me-1"></i>Khai Báo Sự Cố Mới
-            </button>
-            <?php endif; ?>
+            <div class="d-flex align-items-center gap-2">
+              <button type="button" class="btn btn-sm btn-outline-teal fw-600" onclick="exportIncidentsCsv()" title="Xuất danh sách sự cố đang hiển thị ra file CSV">
+                <i class="fa-solid fa-file-csv me-1"></i>Xuất CSV
+              </button>
+              <?php if ($adminRole !== 'student'): ?>
+              <button class="btn btn-sm btn-danger fw-600" data-bs-toggle="modal" data-bs-target="#modalAddIncident">
+                <i class="fa-solid fa-plus me-1"></i>Khai Báo Sự Cố Mới
+              </button>
+              <?php endif; ?>
+            </div>
           </div>
 
           <!-- Bộ lọc tìm kiếm sự cố -->
@@ -2178,11 +2183,16 @@ $aiSettings = loadAiSettings();
               <h5 class="fw-800 mb-0" style="color:var(--teal-primary)">Quản Lý Lịch Bảo Trì Hệ Thống</h5>
               <p class="text-muted small mb-0">Lên kế hoạch bảo trì định kỳ, nâng cấp hạ tầng mạng và ứng dụng.</p>
             </div>
-            <?php if ($adminRole !== 'student'): ?>
-            <button class="btn btn-sm btn-primary fw-600" style="background-color:var(--teal-primary);border-color:var(--teal-primary)" data-bs-toggle="modal" data-bs-target="#modalAddMaintenance">
-              <i class="fa-solid fa-plus me-1"></i>Lên Lịch Bảo Trì Mới
-            </button>
-            <?php endif; ?>
+            <div class="d-flex align-items-center gap-2">
+              <button type="button" class="btn btn-sm btn-outline-teal fw-600" onclick="exportMaintenancesCsv()" title="Xuất danh sách lịch bảo trì đang hiển thị ra file CSV">
+                <i class="fa-solid fa-file-csv me-1"></i>Xuất CSV
+              </button>
+              <?php if ($adminRole !== 'student'): ?>
+              <button class="btn btn-sm btn-primary fw-600" style="background-color:var(--teal-primary);border-color:var(--teal-primary)" data-bs-toggle="modal" data-bs-target="#modalAddMaintenance">
+                <i class="fa-solid fa-plus me-1"></i>Lên Lịch Bảo Trì Mới
+              </button>
+              <?php endif; ?>
+            </div>
           </div>
 
           <!-- Bộ lọc tìm kiếm lịch bảo trì -->
@@ -4700,6 +4710,59 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
     downloadCsvFile(
       'Danh_Sach_Subscribers_UTH_STATUS_' + new Date().toISOString().slice(0, 10) + '.csv',
       ['ID', 'Kênh', 'Địa Chỉ Nhận', 'Trạng Thái', 'Ngày Đăng Ký'],
+      rowsToExport
+    );
+  }
+
+  function exportIncidentsCsv() {
+    const incidentsData = <?= json_encode($incidents, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
+    const visibleIds = new Set(
+      Array.from(document.querySelectorAll('#incidentsTable tbody tr.incident-row'))
+        .filter(r => r.style.display !== 'none')
+        .map(r => parseInt(r.getAttribute('data-incident-id') || '0', 10))
+    );
+    const rowsToExport = incidentsData
+      .filter(item => visibleIds.has(parseInt(item.id || '0', 10)))
+      .map(item => [
+        item.id || '',
+        item.title || '',
+        item.affected_services || 'N/A',
+        (item.severity || '').toUpperCase(),
+        item.status || '',
+        item.creator_name || 'Admin',
+        item.started_at || '',
+        item.resolved_at || ''
+      ]);
+
+    downloadCsvFile(
+      'Su_Co_UTH_STATUS_' + new Date().toISOString().slice(0, 10) + '.csv',
+      ['ID', 'Tiêu Đề', 'Dịch Vụ Ảnh Hưởng', 'Mức Độ', 'Trạng Thái', 'Người Tạo', 'Bắt Đầu', 'Kết Thúc'],
+      rowsToExport
+    );
+  }
+
+  function exportMaintenancesCsv() {
+    const maintData = <?= json_encode($maintenances, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
+    const visibleIds = new Set(
+      Array.from(document.querySelectorAll('#maintenancesTable tbody tr.maintenance-row'))
+        .filter(r => r.style.display !== 'none')
+        .map(r => parseInt(r.getAttribute('data-maintenance-id') || '0', 10))
+    );
+    const rowsToExport = maintData
+      .filter(item => visibleIds.has(parseInt(item.id || '0', 10)))
+      .map(item => [
+        item.id || '',
+        item.title || '',
+        item.description || '',
+        item.affected_services || 'Tất cả',
+        item.status || '',
+        item.scheduled_at || '',
+        item.expected_end || ''
+      ]);
+
+    downloadCsvFile(
+      'Lich_Bao_Tri_UTH_STATUS_' + new Date().toISOString().slice(0, 10) + '.csv',
+      ['ID', 'Tiêu Đề', 'Mô Tả', 'Dịch Vụ Ảnh Hưởng', 'Trạng Thái', 'Bắt Đầu', 'Dự Kiến Xong'],
       rowsToExport
     );
   }

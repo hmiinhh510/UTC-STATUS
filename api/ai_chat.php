@@ -5,6 +5,7 @@ declare(strict_types=1);
  * UTH STATUS – AI Chatbot API Endpoint v2.0
  * POST /api/ai_chat.php
  * Trợ lý ảo hỗ trợ tra cứu trạng thái dịch vụ và sự cố UTH
+ * Ghi chú: Chỉ thêm ghi chú; mã thực thi được giữ nguyên.
  */
 
 header('Content-Type: application/json; charset=UTF-8');

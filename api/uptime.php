@@ -4,6 +4,7 @@
  *
  * Returns 90-day daily uptime bars and summary statistics for
  * a given service.
+ * Ghi chú: Chỉ thêm ghi chú; mã thực thi được giữ nguyên.
  */
 
 declare(strict_types=1);

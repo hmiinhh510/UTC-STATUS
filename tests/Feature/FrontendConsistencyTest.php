@@ -32,6 +32,52 @@ class FrontendConsistencyTest extends TestCase {
         $this->assertFalse(str_contains($res['stdout'], 'Bảng Điều Khiển Quản Trị'), 'Tuyệt đối không render trang admin cho sinh viên.');
     }
 
+    public function testAdminDashboardTerminatesSessionsForLockedAccounts(): void {
+        $suffix = bin2hex(random_bytes(8));
+        $stmt = $this->pdo->prepare(
+            'INSERT INTO users (username, full_name, email, password, role, status, remember_token)
+             VALUES (:username, :full_name, :email, :password, "admin", "locked", :remember_token)'
+        );
+        $stmt->execute([
+            ':username' => 'locked-' . $suffix,
+            ':full_name' => 'Locked test account',
+            ':email' => 'locked-' . $suffix . '@example.test',
+            ':password' => password_hash(bin2hex(random_bytes(16)), PASSWORD_DEFAULT),
+            ':remember_token' => password_hash(bin2hex(random_bytes(16)), PASSWORD_DEFAULT),
+        ]);
+        $userId = (int) $this->pdo->lastInsertId();
+
+        try {
+            $response = $this->callEndpoint('admin/index.php', [], [], [
+                'admin_id' => $userId,
+                'admin_name' => 'Locked test account',
+                'admin_role' => 'admin',
+            ]);
+
+            $this->assertFalse(
+                str_contains($response['stdout'], 'Bảng Điều Khiển Quản Trị'),
+                'A locked account must not render the admin dashboard.'
+            );
+
+            $token = $this->pdo->prepare('SELECT remember_token FROM users WHERE id = :id');
+            $token->execute([':id' => $userId]);
+            $this->assertNull($token->fetchColumn());
+
+            $audit = $this->pdo->prepare(
+                'SELECT COUNT(*) FROM activity_logs
+                 WHERE user_id = :user_id AND action = :action'
+            );
+            $audit->execute([
+                ':user_id' => $userId,
+                ':action' => 'locked_session_terminated',
+            ]);
+            $this->assertSame(1, (int) $audit->fetchColumn());
+        } finally {
+            $this->pdo->prepare('DELETE FROM activity_logs WHERE user_id = :id')->execute([':id' => $userId]);
+            $this->pdo->prepare('DELETE FROM users WHERE id = :id')->execute([':id' => $userId]);
+        }
+    }
+
     public function testAdminFormsHaveMatchingPostHandlers(): void {
         $adminSource = file_get_contents(__DIR__ . '/../../admin/index.php');
         $this->assertTrue(is_string($adminSource), 'Không thể đọc trang quản trị để kiểm tra các action.');

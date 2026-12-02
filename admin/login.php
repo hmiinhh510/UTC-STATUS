@@ -61,10 +61,21 @@ if (!isset($_SESSION['admin_id']) && !empty($_COOKIE['status_admin_remember'])) 
         $cUserId = (int) $cookieParts[0];
         $cToken  = $cookieParts[1];
         if ($cUserId > 0 && $cToken !== '') {
-            $stmt = $pdo->prepare('SELECT id, username, full_name, email, role, remember_token FROM users WHERE id = :id LIMIT 1');
+            $stmt = $pdo->prepare('SELECT id, username, full_name, email, role, status, remember_token FROM users WHERE id = :id LIMIT 1');
             $stmt->execute([':id' => $cUserId]);
             $u = $stmt->fetch();
-            if ($u && !empty($u['remember_token']) && password_verify($cToken, $u['remember_token'])) {
+            if ($u && ($u['status'] ?? 'active') !== 'active') {
+                $pdo->prepare('UPDATE users SET remember_token = NULL WHERE id = :id')->execute([':id' => $cUserId]);
+                logAuthAction($pdo, (int) $u['id'], $u['username'], 'login_blocked', 'Remember-me bị từ chối do tài khoản không còn hoạt động');
+                setcookie('status_admin_remember', '', [
+                    'expires' => time() - 3600,
+                    'path' => '/',
+                    'secure' => (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+                        || (int) ($_SERVER['SERVER_PORT'] ?? 80) === 443,
+                    'httponly' => true,
+                    'samesite' => 'Lax',
+                ]);
+            } elseif ($u && !empty($u['remember_token']) && password_verify($cToken, $u['remember_token'])) {
                 session_regenerate_id(true);
                 $_SESSION['admin_id']       = (int) $u['id'];
                 $_SESSION['admin_name']     = !empty($u['full_name']) ? $u['full_name'] : $u['username'];

@@ -28,6 +28,43 @@ $adminId   = (int) $_SESSION['admin_id'];
 $adminName = $_SESSION['admin_name'] ?? 'Administrator';
 $adminRole = $_SESSION['admin_role'] ?? 'editor'; // 'admin' or 'editor'
 
+$accountStmt = $pdo->prepare('SELECT status FROM users WHERE id = :id LIMIT 1');
+$accountStmt->execute([':id' => $adminId]);
+$accountStatus = $accountStmt->fetchColumn();
+if ($accountStatus !== 'active') {
+    if ($accountStatus !== false) {
+        logAction($pdo, $adminId, $adminName, 'locked_session_terminated', 'user', $adminId, 'Phiên bị kết thúc do tài khoản không còn hoạt động.');
+        $pdo->prepare('UPDATE users SET remember_token = NULL WHERE id = :id')->execute([':id' => $adminId]);
+    }
+
+    $_SESSION = [];
+    if (ini_get('session.use_cookies')) {
+        $sessionCookie = session_get_cookie_params();
+        setcookie(session_name(), '', [
+            'expires' => time() - 42000,
+            'path' => $sessionCookie['path'],
+            'domain' => $sessionCookie['domain'],
+            'secure' => $sessionCookie['secure'],
+            'httponly' => $sessionCookie['httponly'],
+            'samesite' => $sessionCookie['samesite'] ?? 'Lax',
+        ]);
+    }
+    if (!empty($_COOKIE['status_admin_remember'])) {
+        $isSecure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+            || (int) ($_SERVER['SERVER_PORT'] ?? 80) === 443;
+        setcookie('status_admin_remember', '', [
+            'expires' => time() - 3600,
+            'path' => '/',
+            'secure' => $isSecure,
+            'httponly' => true,
+            'samesite' => 'Lax',
+        ]);
+    }
+    session_destroy();
+    header('Location: login.php');
+    exit;
+}
+
 // ──  CSRF Token Setup ──────────────────────────────────────
 if (empty($_SESSION['csrf_token'])) {
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));

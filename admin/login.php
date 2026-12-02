@@ -20,6 +20,7 @@ header('Content-Type: text/html; charset=UTF-8');
 unset($_SESSION['last_reset_otp'], $_SESSION['reset_username'], $_SESSION['reset_email']);
 
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../config/login_rate_limit.php';
 
 $pdo = Database::getInstance();
 $pdo->exec("SET NAMES utf8mb4");
@@ -134,6 +135,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         try {
+            $clientIp = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
+            $lockoutSeconds = getLoginLockoutSeconds($pdo, $account, $clientIp);
+            if ($lockoutSeconds > 0) {
+                logAuthAction(
+                    $pdo,
+                    null,
+                    $account,
+                    'login_rate_limited',
+                    "Đăng nhập bị giới hạn; còn {$lockoutSeconds} giây khóa"
+                );
+                $remainingMinutes = (int) ceil($lockoutSeconds / 60);
+                setFlash('danger', "Quá nhiều lần đăng nhập không thành công. Vui lòng thử lại sau {$remainingMinutes} phút.");
+                header('Location: login.php?tab=login');
+                exit;
+            }
+
             $stmt = $pdo->prepare(
                 'SELECT id, username, full_name, email, password, role, status 
                  FROM users 
@@ -158,6 +175,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     exit;
                 }
 
+                clearFailedLoginAttempts($pdo, $account, $clientIp);
                 session_regenerate_id(true);
                 $_SESSION['admin_id']       = (int) $user['id'];
                 $_SESSION['admin_name']     = !empty($user['full_name']) ? $user['full_name'] : $user['username'];
@@ -204,6 +222,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } else {
                 // Anti-brute force delay
                 sleep(1);
+                $lockoutSeconds = recordFailedLoginAttempt($pdo, $account, $clientIp);
 
                 logAuthAction(
                     $pdo,
@@ -213,7 +232,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     "Đăng nhập thất bại: sai thông tin tài khoản hoặc mật khẩu"
                 );
 
-                setFlash('danger', 'Tài khoản (Username / Email) hoặc Mật khẩu không chính xác.');
+                if ($lockoutSeconds > 0) {
+                    logAuthAction(
+                        $pdo,
+                        null,
+                        $account,
+                        'login_rate_limited',
+                        'Đã đạt giới hạn 5 lần đăng nhập sai; khóa đăng nhập trong 5 phút'
+                    );
+                    setFlash('danger', 'Quá nhiều lần đăng nhập không thành công. Vui lòng thử lại sau 5 phút.');
+                } else {
+                    setFlash('danger', 'Tài khoản (Username / Email) hoặc Mật khẩu không chính xác.');
+                }
                 header('Location: login.php?tab=login');
                 exit;
             }

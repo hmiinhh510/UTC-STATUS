@@ -2,6 +2,7 @@
 /**
  * GET /api/health_check.php performs read-only probes.
  * POST /api/health_check.php performs probes and updates service status.
+ * Ghi chú: Chỉ thêm ghi chú; mã thực thi được giữ nguyên.
  */
 
 declare(strict_types=1);

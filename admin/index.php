@@ -1887,8 +1887,41 @@ $aiSettings = loadAiSettings();
             <?php endif; ?>
           </div>
 
+          <!-- Bộ lọc tìm kiếm sự cố -->
+          <div class="row g-2 align-items-center mb-3">
+            <div class="col-md-5">
+              <div class="input-group input-group-sm">
+                <span class="input-group-text"><i class="fa-solid fa-magnifying-glass"></i></span>
+                <input type="text" id="incSearchInput" class="form-control" placeholder="Tìm theo tiêu đề, dịch vụ ảnh hưởng, người tạo..." oninput="filterIncidentsTable()" />
+              </div>
+            </div>
+            <div class="col-md-3">
+              <select id="incSeverityFilter" class="form-select form-select-sm" onchange="filterIncidentsTable()">
+                <option value="all">-- Tất cả mức độ --</option>
+                <option value="critical">🔴 Critical (Nghiêm trọng)</option>
+                <option value="major">🟠 Major (Lớn)</option>
+                <option value="minor">⚪ Minor (Nhỏ)</option>
+              </select>
+            </div>
+            <div class="col-md-2">
+              <select id="incStatusFilter" class="form-select form-select-sm" onchange="filterIncidentsTable()">
+                <option value="all">-- Tất cả tiến trình --</option>
+                <option value="investigating">🔍 Investigating</option>
+                <option value="identified">🎯 Identified</option>
+                <option value="monitoring">👀 Monitoring</option>
+                <option value="resolved">✅ Resolved</option>
+              </select>
+            </div>
+            <div class="col-md-2 d-flex align-items-center gap-2">
+              <button type="button" class="btn btn-sm btn-outline-secondary flex-grow-1" onclick="resetIncidentFilters()" title="Đặt lại bộ lọc">
+                <i class="fa-solid fa-rotate-left"></i>
+              </button>
+              <span class="badge bg-light text-secondary border text-nowrap" id="incVisibleCount"><?= count($incidents) ?>/<?= count($incidents) ?></span>
+            </div>
+          </div>
+
           <div class="table-responsive admin-table border">
-            <table class="table align-middle mb-0">
+            <table class="table align-middle mb-0" id="incidentsTable">
               <thead>
                 <tr>
                   <th>ID</th><th>Tiêu Đề</th><th>Ảnh Hưởng</th><th>Mức Độ</th><th>Tiến Trình</th><th>Bắt Đầu</th><th class="text-end">Hành Động</th>
@@ -1898,7 +1931,11 @@ $aiSettings = loadAiSettings();
                 <?php if (empty($incidents)): ?>
                   <tr><td colspan="7" class="text-center py-4 text-muted">Không có sự cố nào.</td></tr>
                 <?php else: foreach ($incidents as $inc): $updCount = count($incidentUpdates[$inc['id']] ?? []); ?>
-                  <tr>
+                  <tr class="incident-row"
+                      data-incident-id="<?= (int)$inc['id'] ?>"
+                      data-severity="<?= htmlspecialchars($inc['severity']) ?>"
+                      data-status="<?= htmlspecialchars($inc['status']) ?>"
+                      data-search="<?= htmlspecialchars(mb_strtolower(($inc['title'] ?? '') . ' ' . ($inc['affected_services'] ?? '') . ' ' . ($inc['creator_name'] ?? ''))) ?>">
                     <td><code>#<?= $inc['id'] ?></code></td>
                     <td>
                       <div class="fw-700 text-dark"><?= htmlspecialchars($inc['title']) ?></div>
@@ -4188,6 +4225,40 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
     if (g) g.value = 'all';
     if (s) s.value = 'all';
     filterServicesTable();
+  }
+
+  function filterIncidentsTable() {
+    const searchVal = (document.getElementById('incSearchInput')?.value || '').trim().toLowerCase();
+    const severityVal = document.getElementById('incSeverityFilter')?.value || 'all';
+    const statusVal = document.getElementById('incStatusFilter')?.value || 'all';
+    const rows = document.querySelectorAll('#incidentsTable tbody tr.incident-row');
+    let visible = 0;
+
+    rows.forEach(r => {
+      const rSeverity = r.getAttribute('data-severity') || '';
+      const rStatus = r.getAttribute('data-status') || '';
+      const rSearch = r.getAttribute('data-search') || '';
+
+      const show = (severityVal === 'all' || rSeverity === severityVal)
+        && (statusVal === 'all' || rStatus === statusVal)
+        && (!searchVal || rSearch.includes(searchVal));
+
+      r.style.display = show ? '' : 'none';
+      if (show) visible++;
+    });
+
+    const badge = document.getElementById('incVisibleCount');
+    if (badge) badge.textContent = `${visible}/${rows.length}`;
+  }
+
+  function resetIncidentFilters() {
+    const q = document.getElementById('incSearchInput');
+    const sev = document.getElementById('incSeverityFilter');
+    const st = document.getElementById('incStatusFilter');
+    if (q) q.value = '';
+    if (sev) sev.value = 'all';
+    if (st) st.value = 'all';
+    filterIncidentsTable();
   }
 
   function filterUsersTable() {

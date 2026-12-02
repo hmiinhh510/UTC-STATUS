@@ -2069,8 +2069,33 @@ $aiSettings = loadAiSettings();
             <?php endif; ?>
           </div>
 
+          <!-- Bộ lọc tìm kiếm lịch bảo trì -->
+          <div class="row g-2 align-items-center mb-3">
+            <div class="col-md-6">
+              <div class="input-group input-group-sm">
+                <span class="input-group-text"><i class="fa-solid fa-magnifying-glass"></i></span>
+                <input type="text" id="maintSearchInput" class="form-control" placeholder="Tìm theo tiêu đề, mô tả, dịch vụ ảnh hưởng..." oninput="filterMaintenancesTable()" />
+              </div>
+            </div>
+            <div class="col-md-4">
+              <select id="maintStatusFilter" class="form-select form-select-sm" onchange="filterMaintenancesTable()">
+                <option value="all">-- Tất cả trạng thái --</option>
+                <option value="scheduled">📅 Đã lên lịch</option>
+                <option value="in_progress">⚙️ Đang bảo trì</option>
+                <option value="completed">✅ Hoàn thành</option>
+                <option value="cancelled">❌ Hủy bỏ</option>
+              </select>
+            </div>
+            <div class="col-md-2 d-flex align-items-center gap-2">
+              <button type="button" class="btn btn-sm btn-outline-secondary flex-grow-1" onclick="resetMaintenanceFilters()" title="Đặt lại bộ lọc">
+                <i class="fa-solid fa-rotate-left"></i>
+              </button>
+              <span class="badge bg-light text-secondary border text-nowrap" id="maintVisibleCount"><?= count($maintenances) ?>/<?= count($maintenances) ?></span>
+            </div>
+          </div>
+
           <div class="table-responsive admin-table border">
-            <table class="table align-middle mb-0">
+            <table class="table align-middle mb-0" id="maintenancesTable">
               <thead>
                 <tr>
                   <th>ID</th><th>Kế Hoạch</th><th>Ảnh Hưởng</th><th>Trạng Thái</th><th>Bắt Đầu</th><th>Dự Kiến Xong</th><th class="text-end">Thao Tác</th>
@@ -2080,7 +2105,10 @@ $aiSettings = loadAiSettings();
                 <?php if (empty($maintenances)): ?>
                   <tr><td colspan="7" class="text-center py-4 text-muted">Chưa có lịch bảo trì nào.</td></tr>
                 <?php else: foreach ($maintenances as $m): ?>
-                  <tr>
+                  <tr class="maintenance-row"
+                      data-maintenance-id="<?= (int)$m['id'] ?>"
+                      data-status="<?= htmlspecialchars($m['status']) ?>"
+                      data-search="<?= htmlspecialchars(mb_strtolower(($m['title'] ?? '') . ' ' . ($m['description'] ?? '') . ' ' . ($m['affected_services'] ?? ''))) ?>">
                     <td><code>#<?= $m['id'] ?></code></td>
                     <td>
                       <div class="fw-700 text-dark"><?= htmlspecialchars($m['title']) ?></div>
@@ -4259,6 +4287,34 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
     if (sev) sev.value = 'all';
     if (st) st.value = 'all';
     filterIncidentsTable();
+  }
+
+  function filterMaintenancesTable() {
+    const searchVal = (document.getElementById('maintSearchInput')?.value || '').trim().toLowerCase();
+    const statusVal = document.getElementById('maintStatusFilter')?.value || 'all';
+    const rows = document.querySelectorAll('#maintenancesTable tbody tr.maintenance-row');
+    let visible = 0;
+
+    rows.forEach(r => {
+      const rStatus = r.getAttribute('data-status') || '';
+      const rSearch = r.getAttribute('data-search') || '';
+      const show = (statusVal === 'all' || rStatus === statusVal)
+        && (!searchVal || rSearch.includes(searchVal));
+
+      r.style.display = show ? '' : 'none';
+      if (show) visible++;
+    });
+
+    const badge = document.getElementById('maintVisibleCount');
+    if (badge) badge.textContent = `${visible}/${rows.length}`;
+  }
+
+  function resetMaintenanceFilters() {
+    const q = document.getElementById('maintSearchInput');
+    const st = document.getElementById('maintStatusFilter');
+    if (q) q.value = '';
+    if (st) st.value = 'all';
+    filterMaintenancesTable();
   }
 
   function filterUsersTable() {

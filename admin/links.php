@@ -17,7 +17,7 @@ if (($_SESSION['admin_role'] ?? '') === 'student') {
 header('Content-Type: text/html; charset=UTF-8');
 
 /**
- * UTC STATUS - Bảng Điều Hướng & Danh Mục Địa Chỉ Truy Cập Hệ Thống
+ * UTH STATUS - Bảng Điều Hướng & Danh Mục Địa Chỉ Truy Cập Hệ Thống
  * File: admin/links.php
  * Tổng hợp toàn bộ các liên kết Web Client, Admin Panel và RESTful APIs
  */
@@ -139,6 +139,20 @@ $linksData = [
         'target' => '_self'
       ],
       [
+        'name' => 'Hàng Đợi Sự Cố FIFO',
+        'path' => '/admin/index.php#tab-fifo-incidents',
+        'desc' => 'Theo dõi và xử lý báo cáo sự cố theo thứ tự tiếp nhận trước, xử lý trước.',
+        'method' => 'GET',
+        'target' => '_self'
+      ],
+      [
+        'name' => 'Cấu Hình Trợ Lý Ảo AI',
+        'path' => '/admin/index.php#tab-ai-assistant',
+        'desc' => 'Quản lý cấu hình Trợ lý ảo UTH STATUS trong Bảng Quản trị.',
+        'method' => 'GET',
+        'target' => '_self'
+      ],
+      [
         'name' => 'Đăng Xuất Khỏi Hệ Thống (Logout)',
         'path' => '/admin/logout.php',
         'desc' => 'Hủy phiên làm việc an toàn, xóa Session và chuyển hướng về trang đăng nhập.',
@@ -200,6 +214,13 @@ $linksData = [
         'desc' => 'Kênh tiếp nhận báo cáo lỗi từ giảng viên/sinh viên phục vụ quy trình Triage nhanh.',
         'method' => 'POST',
         'target' => '_blank'
+      ],
+      [
+        'name' => 'API Trợ Lý Ảo AI',
+        'path' => '/api/ai_chat.php',
+        'desc' => 'Endpoint hội thoại và kiểm tra trạng thái Trợ lý ảo UTH STATUS.',
+        'method' => 'GET/POST',
+        'target' => '_blank'
       ]
     ]
   ]
@@ -211,7 +232,7 @@ $linksData = [
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Danh Mục Địa Chỉ Web &amp; Admin - UTC STATUS</title>
+  <title>Danh Mục Địa Chỉ Web &amp; Admin - UTH STATUS</title>
   <!-- Bootstrap 5.3 CDN -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" />
   <!-- Font Awesome 6 -->
@@ -316,7 +337,7 @@ $linksData = [
     <div class="container-fluid d-flex align-items-center justify-content-between flex-wrap gap-2">
       <div class="d-flex align-items-center gap-3">
         <a href="index.php" class="text-decoration-none d-flex align-items-center gap-2">
-          <span class="fs-4 text-danger fw-800">UTC <span style="color:var(--teal-primary)">STATUS</span></span>
+          <span class="fs-4 text-danger fw-800">UTH <span style="color:var(--teal-primary)">STATUS</span></span>
           <span class="text-muted small fw-600">| Sơ Đồ Địa Chỉ Truy Cập (Sitemap &amp; URLs)</span>
         </a>
       </div>
@@ -408,7 +429,7 @@ $linksData = [
   </main>
 
   <footer class="py-3 text-center border-top bg-white small text-muted">
-    UTC STATUS &bull; Trung tâm CNTT – Trường Đại học Giao thông Vận tải &bull; Phiên bản 2.0
+    UTH STATUS &bull; Trung tâm CNTT – Trường Đại học Giao thông Vận tải &bull; Phiên bản 2.0
   </footer>
 
   <script>

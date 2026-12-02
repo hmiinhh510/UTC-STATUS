@@ -41,4 +41,18 @@ class AdminLinksTest extends TestCase {
 
         $this->assertStringContainsString('Admin Control Panel', $response['stdout']);
     }
+
+    public function testLinksPageUsesUthBrandingAndIncludesFifoAndAiLinks(): void {
+        $response = $this->callEndpoint('admin/links.php', [], [], [
+            'admin_id' => 7,
+            'admin_role' => 'editor',
+        ]);
+        $html = $response['stdout'];
+
+        $this->assertStringContainsString('UTH STATUS', $html);
+        $this->assertFalse(str_contains($html, 'UTC STATUS'));
+        $this->assertStringContainsString('/admin/index.php#tab-fifo-incidents', $html);
+        $this->assertStringContainsString('/admin/index.php#tab-ai-assistant', $html);
+        $this->assertStringContainsString('/api/ai_chat.php', $html);
+    }
 }

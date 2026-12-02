@@ -1190,8 +1190,10 @@ if ($adminRole === 'admin') {
 
 // Fetch Activity Logs (Audit Trail)
 $activityLogs = $pdo->query(
-    'SELECT * FROM activity_logs ORDER BY created_at DESC LIMIT 30'
+    'SELECT * FROM activity_logs ORDER BY created_at DESC LIMIT 200'
 )->fetchAll();
+$auditActionTypes = array_values(array_unique(array_filter(array_column($activityLogs, 'action'))));
+sort($auditActionTypes);
 
 // Fetch Status History
 $statusHistory = $pdo->query(
@@ -2784,9 +2786,35 @@ $aiSettings = loadAiSettings();
               <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
                 <h6 class="fw-800 mb-0" style="color:var(--teal-primary)"><i class="fa-solid fa-clock-rotate-left me-2"></i>Nhật Ký Thao Tác (Activity Logs)</h6>
                 <div class="d-flex align-items-center gap-2">
-                  <input type="text" id="auditSearchInput" class="form-control form-control-sm" style="width: 190px;" placeholder="Lọc nhật ký..." oninput="filterAuditTable()" />
+                  <input type="text" id="auditSearchInput" class="form-control form-control-sm" style="width: 190px;" placeholder="Lọc nhật ký..." oninput="filterAuditTable(true)" />
                   <button type="button" class="btn btn-sm btn-outline-teal text-nowrap" onclick="exportAuditLogsCsv()" title="Xuất file CSV nhật ký hoạt động">
                     <i class="fa-solid fa-file-csv me-1"></i>Xuất CSV
+                  </button>
+                </div>
+              </div>
+              <div class="row g-2 align-items-center mb-3">
+                <div class="col-sm-4">
+                  <select id="auditActionFilter" class="form-select form-select-sm" onchange="filterAuditTable(true)">
+                    <option value="all">-- Tất cả hành động --</option>
+                    <?php foreach ($auditActionTypes as $act): ?>
+                      <option value="<?= htmlspecialchars($act) ?>"><?= htmlspecialchars($act) ?></option>
+                    <?php endforeach; ?>
+                  </select>
+                </div>
+                <div class="col-sm-4">
+                  <input type="date" id="auditDateFilter" class="form-control form-control-sm" onchange="filterAuditTable(true)" title="Lọc theo ngày" />
+                </div>
+                <div class="col-sm-3">
+                  <select id="auditPageSize" class="form-select form-select-sm" onchange="filterAuditTable(true)" title="Số dòng mỗi trang">
+                    <option value="20" selected>20 dòng/trang</option>
+                    <option value="50">50 dòng/trang</option>
+                    <option value="100">100 dòng/trang</option>
+                    <option value="all">Hiển thị tất cả</option>
+                  </select>
+                </div>
+                <div class="col-sm-1">
+                  <button type="button" class="btn btn-sm btn-outline-secondary w-100" onclick="resetAuditFilters()" title="Đặt lại bộ lọc nhật ký">
+                    <i class="fa-solid fa-rotate-left"></i>
                   </button>
                 </div>
               </div>
@@ -2799,7 +2827,11 @@ $aiSettings = loadAiSettings();
                     <?php if (empty($activityLogs)): ?>
                       <tr><td colspan="5" class="text-center py-4 text-muted">Chưa có nhật ký nào.</td></tr>
                     <?php else: foreach ($activityLogs as $log): ?>
-                      <tr class="audit-row" data-search="<?= htmlspecialchars(mb_strtolower(($log['username'] ?? '') . ' ' . ($log['action'] ?? '') . ' ' . ($log['details'] ?? '') . ' ' . ($log['ip_address'] ?? ''))) ?>">
+                      <tr class="audit-row"
+                          data-log-id="<?= (int)$log['id'] ?>"
+                          data-action="<?= htmlspecialchars($log['action'] ?? '') ?>"
+                          data-date="<?= date('Y-m-d', strtotime($log['created_at'])) ?>"
+                          data-search="<?= htmlspecialchars(mb_strtolower(($log['username'] ?? '') . ' ' . ($log['action'] ?? '') . ' ' . ($log['details'] ?? '') . ' ' . ($log['ip_address'] ?? ''))) ?>">
                         <td class="text-muted"><?= date('d/m H:i:s', strtotime($log['created_at'])) ?></td>
                         <td><strong><?= htmlspecialchars($log['username']) ?></strong></td>
                         <td><span class="badge bg-light text-dark border"><?= htmlspecialchars($log['action']) ?></span></td>
@@ -2809,6 +2841,17 @@ $aiSettings = loadAiSettings();
                     <?php endforeach; endif; ?>
                   </tbody>
                 </table>
+              </div>
+              <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mt-2 small text-muted" id="auditPaginationBar">
+                <span id="auditPaginationInfo">Hiển thị 0 / 0 nhật ký</span>
+                <div class="btn-group btn-group-sm">
+                  <button type="button" class="btn btn-outline-secondary" id="btnAuditPrev" onclick="changeAuditPage(-1)">
+                    <i class="fa-solid fa-chevron-left"></i> Trước
+                  </button>
+                  <button type="button" class="btn btn-outline-secondary" id="btnAuditNext" onclick="changeAuditPage(1)">
+                    Sau <i class="fa-solid fa-chevron-right"></i>
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -4455,40 +4498,115 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
     filterUsersTable();
   }
 
-  function filterAuditTable() {
-    const searchVal = (document.getElementById('auditSearchInput')?.value || '').trim().toLowerCase();
-    document.querySelectorAll('#auditLogsTable tbody tr.audit-row').forEach(r => {
-      const rSearch = r.getAttribute('data-search') || '';
-      r.style.display = (!searchVal || rSearch.includes(searchVal)) ? '' : 'none';
-    });
-  }
-
-  function exportAuditLogsCsv() {
-    const logsData = <?= json_encode($activityLogs) ?>;
+  function downloadCsvFile(filename, headers, rows) {
+    const escapeCell = (val) => '"' + String(val ?? '').replace(/"/g, '""') + '"';
     let csvContent = '\uFEFF';
-    csvContent += "ID,Thời Gian,Người Thực Hiện,Hành Động,Đối Tượng,Mã Đối Tượng,Chi Tiết,IP\n";
-    logsData.forEach(item => {
-      const row = [
-        item.id || '',
-        '"' + (item.created_at || '').replace(/"/g, '""') + '"',
-        '"' + (item.username || '').replace(/"/g, '""') + '"',
-        '"' + (item.action || '').replace(/"/g, '""') + '"',
-        '"' + (item.target_type || '').replace(/"/g, '""') + '"',
-        item.target_id ?? '',
-        '"' + (item.details || '').replace(/"/g, '""') + '"',
-        '"' + (item.ip_address || '').replace(/"/g, '""') + '"'
-      ];
-      csvContent += row.join(",") + "\n";
+    csvContent += headers.map(escapeCell).join(',') + '\n';
+    rows.forEach(row => {
+      csvContent += row.map(escapeCell).join(',') + '\n';
     });
 
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.setAttribute("href", url);
-    link.setAttribute("download", "Nhat_Ky_Hoat_Dong_UTH_STATUS_" + new Date().toISOString().slice(0, 10) + ".csv");
+    const link = document.createElement('a');
+    link.setAttribute('href', url);
+    link.setAttribute('download', filename);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  }
+
+  window.__auditCurrentPage = 1;
+
+  function getFilteredAuditRows() {
+    const searchVal = (document.getElementById('auditSearchInput')?.value || '').trim().toLowerCase();
+    const actionVal = document.getElementById('auditActionFilter')?.value || 'all';
+    const dateVal = document.getElementById('auditDateFilter')?.value || '';
+
+    return Array.from(document.querySelectorAll('#auditLogsTable tbody tr.audit-row')).filter(r => {
+      const rAction = r.getAttribute('data-action') || '';
+      const rDate = r.getAttribute('data-date') || '';
+      const rSearch = r.getAttribute('data-search') || '';
+
+      return (actionVal === 'all' || rAction === actionVal)
+        && (!dateVal || rDate === dateVal)
+        && (!searchVal || rSearch.includes(searchVal));
+    });
+  }
+
+  function filterAuditTable(resetPage = false) {
+    if (resetPage) window.__auditCurrentPage = 1;
+    const allRows = Array.from(document.querySelectorAll('#auditLogsTable tbody tr.audit-row'));
+    const matched = getFilteredAuditRows();
+    const pageSizeRaw = document.getElementById('auditPageSize')?.value || '20';
+    const pageSize = pageSizeRaw === 'all' ? Math.max(1, matched.length) : Math.max(1, parseInt(pageSizeRaw, 10) || 20);
+    const totalPages = Math.max(1, Math.ceil(matched.length / pageSize));
+    window.__auditCurrentPage = Math.min(Math.max(1, window.__auditCurrentPage), totalPages);
+
+    const startIdx = (window.__auditCurrentPage - 1) * pageSize;
+    const endIdx = startIdx + pageSize;
+    const visibleSet = new Set(matched.slice(startIdx, endIdx));
+
+    allRows.forEach(r => {
+      r.style.display = visibleSet.has(r) ? '' : 'none';
+    });
+
+    const info = document.getElementById('auditPaginationInfo');
+    if (info) {
+      if (matched.length === 0) {
+        info.textContent = 'Không có nhật ký phù hợp';
+      } else {
+        const shownFrom = startIdx + 1;
+        const shownTo = Math.min(endIdx, matched.length);
+        info.textContent = `Hiển thị ${shownFrom}–${shownTo} / ${matched.length} nhật ký (Trang ${window.__auditCurrentPage}/${totalPages})`;
+      }
+    }
+
+    const prevBtn = document.getElementById('btnAuditPrev');
+    const nextBtn = document.getElementById('btnAuditNext');
+    if (prevBtn) prevBtn.disabled = window.__auditCurrentPage <= 1;
+    if (nextBtn) nextBtn.disabled = window.__auditCurrentPage >= totalPages;
+  }
+
+  function changeAuditPage(delta) {
+    window.__auditCurrentPage = (window.__auditCurrentPage || 1) + delta;
+    filterAuditTable(false);
+  }
+
+  function resetAuditFilters() {
+    const q = document.getElementById('auditSearchInput');
+    const a = document.getElementById('auditActionFilter');
+    const d = document.getElementById('auditDateFilter');
+    const ps = document.getElementById('auditPageSize');
+    if (q) q.value = '';
+    if (a) a.value = 'all';
+    if (d) d.value = '';
+    if (ps) ps.value = '20';
+    filterAuditTable(true);
+  }
+
+  function exportAuditLogsCsv() {
+    const logsData = <?= json_encode($activityLogs, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
+    const matchedIds = new Set(getFilteredAuditRows().map(r => parseInt(r.getAttribute('data-log-id') || '0', 10)));
+    const rowsToExport = logsData
+      .filter(item => matchedIds.has(parseInt(item.id || '0', 10)))
+      .map(item => [
+        item.id || '',
+        item.created_at || '',
+        item.username || '',
+        item.action || '',
+        item.target_type || '',
+        item.target_id ?? '',
+        item.details || '',
+        item.ip_address || ''
+      ]);
+
+    downloadCsvFile(
+      'Nhat_Ky_Hoat_Dong_UTH_STATUS_' + new Date().toISOString().slice(0, 10) + '.csv',
+      ['ID', 'Thời Gian', 'Người Thực Hiện', 'Hành Động', 'Đối Tượng', 'Mã Đối Tượng', 'Chi Tiết', 'IP'],
+      rowsToExport
+    );
   }
 
   function promoteFifoToIncident(title, fifoSeverity, serviceId, description, reporterName, location) {
@@ -4522,7 +4640,10 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
   (function initAdminTheme() {
     const curTheme = localStorage.getItem('utc_theme') || 'light';
     applyUtcTheme(curTheme);
-    document.addEventListener('DOMContentLoaded', initAdminTabHashNavigation);
+    document.addEventListener('DOMContentLoaded', () => {
+      initAdminTabHashNavigation();
+      filterAuditTable(true);
+    });
     window.addEventListener('hashchange', () => {
       if (window.location.hash) switchAdminTab(window.location.hash);
     });

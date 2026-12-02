@@ -20,6 +20,7 @@ class AuthAndRbacTest extends TestCase {
             'change_user_status',
             'quick_status',
             'create_incident',
+            'update_incident',
             'add_incident_update',
             'resolve_incident',
             'create_maintenance',
@@ -41,6 +42,7 @@ class AuthAndRbacTest extends TestCase {
         $allowedActions = [
             'quick_status',
             'create_incident',
+            'update_incident',
             'add_incident_update',
             'resolve_incident',
             'create_maintenance',
@@ -84,6 +86,7 @@ class AuthAndRbacTest extends TestCase {
             'create_service',
             'delete_service',
             'create_incident',
+            'update_incident',
             'resolve_incident',
             'create_maintenance',
             'update_maintenance_status',

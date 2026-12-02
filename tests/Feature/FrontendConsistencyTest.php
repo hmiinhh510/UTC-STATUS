@@ -103,4 +103,47 @@ class FrontendConsistencyTest extends TestCase {
             'Số bảo trì hiển thị cho Editor và Student phải hoàn toàn giống nhau'
         );
     }
+
+    public function testAdminDashboardRendersFiltersEditIncidentAndCsvExports(): void {
+        $adminSession = [
+            'admin_id'   => 1,
+            'admin_name' => 'Admin User',
+            'admin_role' => 'admin'
+        ];
+
+        $res = $this->callEndpoint('admin/index.php', [], [], $adminSession);
+        $html = $res['stdout'];
+
+        $expectedTokens = [
+            'incSearchInput',
+            'incSeverityFilter',
+            'incStatusFilter',
+            'maintSearchInput',
+            'maintStatusFilter',
+            'auditActionFilter',
+            'auditDateFilter',
+            'auditPageSize',
+            'subSearchInput',
+            'subStatusFilter',
+            'exportIncidentsCsv',
+            'exportMaintenancesCsv',
+            'exportSubscribersCsv',
+            'filterIncidentsTable',
+            'filterMaintenancesTable',
+            'filterSubscribersTable',
+        ];
+
+        foreach ($expectedTokens as $token) {
+            $this->assertStringContainsString(
+                $token,
+                $html,
+                "Dashboard Admin phải chứa thành phần mới: {$token}"
+            );
+        }
+
+        $adminSource = file_get_contents(__DIR__ . '/../../admin/index.php');
+        $this->assertTrue(is_string($adminSource));
+        $this->assertStringContainsString("case 'update_incident':", $adminSource);
+        $this->assertStringContainsString('name="action" value="update_incident"', $adminSource);
+    }
 }

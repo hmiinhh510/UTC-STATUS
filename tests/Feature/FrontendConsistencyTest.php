@@ -66,10 +66,6 @@ class FrontendConsistencyTest extends TestCase {
             $this->assertStringContainsString('UTH STATUS', $html);
             $this->assertStringContainsString('metricIncidentsCount', $html);
             $this->assertStringContainsString('metricMaintenancesCount', $html);
-<<<<<<< HEAD
-            $this->assertStringContainsString('cardParkingAction', $html);
-=======
->>>>>>> e734b4f0b95a5be6774689e3251f42a4365e1d69
 
             preg_match('/id="metricIncidentsCount"[^>]*>([^<]+)<\/div>/', $html, $incMatch);
             preg_match('/id="metricMaintenancesCount"[^>]*>([^<]+)<\/div>/', $html, $maintMatch);
@@ -106,5 +102,48 @@ class FrontendConsistencyTest extends TestCase {
             $capturedData['student']['maintenances'],
             'Số bảo trì hiển thị cho Editor và Student phải hoàn toàn giống nhau'
         );
+    }
+
+    public function testAdminDashboardRendersFiltersEditIncidentAndCsvExports(): void {
+        $adminSession = [
+            'admin_id'   => 1,
+            'admin_name' => 'Admin User',
+            'admin_role' => 'admin'
+        ];
+
+        $res = $this->callEndpoint('admin/index.php', [], [], $adminSession);
+        $html = $res['stdout'];
+
+        $expectedTokens = [
+            'incSearchInput',
+            'incSeverityFilter',
+            'incStatusFilter',
+            'maintSearchInput',
+            'maintStatusFilter',
+            'auditActionFilter',
+            'auditDateFilter',
+            'auditPageSize',
+            'subSearchInput',
+            'subStatusFilter',
+            'exportIncidentsCsv',
+            'exportMaintenancesCsv',
+            'exportSubscribersCsv',
+            'filterIncidentsTable',
+            'filterMaintenancesTable',
+            'filterSubscribersTable',
+        ];
+
+        foreach ($expectedTokens as $token) {
+            $this->assertStringContainsString(
+                $token,
+                $html,
+                "Dashboard Admin phải chứa thành phần mới: {$token}"
+            );
+        }
+
+        $adminSource = file_get_contents(__DIR__ . '/../../admin/index.php');
+        $this->assertTrue(is_string($adminSource));
+        $this->assertStringContainsString("case 'update_incident':", $adminSource);
+        $this->assertStringContainsString('name="action" value="update_incident"', $adminSource);
     }
 }

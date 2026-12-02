@@ -20,17 +20,13 @@ class AuthAndRbacTest extends TestCase {
             'change_user_status',
             'quick_status',
             'create_incident',
+            'update_incident',
             'add_incident_update',
             'resolve_incident',
             'create_maintenance',
             'update_maintenance_status',
             'run_health_check',
             'update_fifo_incident',
-<<<<<<< HEAD
-            'update_parking_zone',
-            'quick_parking_status',
-=======
->>>>>>> e734b4f0b95a5be6774689e3251f42a4365e1d69
             'any_custom_action'
         ];
 
@@ -46,18 +42,13 @@ class AuthAndRbacTest extends TestCase {
         $allowedActions = [
             'quick_status',
             'create_incident',
+            'update_incident',
             'add_incident_update',
             'resolve_incident',
             'create_maintenance',
             'update_maintenance_status',
             'run_health_check',
-<<<<<<< HEAD
-            'update_fifo_incident',
-            'update_parking_zone',
-            'quick_parking_status'
-=======
             'update_fifo_incident'
->>>>>>> e734b4f0b95a5be6774689e3251f42a4365e1d69
         ];
 
         foreach ($allowedActions as $action) {
@@ -95,13 +86,10 @@ class AuthAndRbacTest extends TestCase {
             'create_service',
             'delete_service',
             'create_incident',
+            'update_incident',
             'resolve_incident',
             'create_maintenance',
             'update_maintenance_status',
-<<<<<<< HEAD
-            'update_parking_zone',
-=======
->>>>>>> e734b4f0b95a5be6774689e3251f42a4365e1d69
             'update_fifo_incident',
             'run_health_check'
         ];

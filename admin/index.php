@@ -350,6 +350,63 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 }
                 break;
 
+            // ── CHỈNH SỬA THÔNG TIN SỰ CỐ ────────────────────
+            case 'update_incident':
+                $incidentId      = (int) ($_POST['incident_id'] ?? 0);
+                $title           = trim($_POST['title'] ?? '');
+                $severity        = trim($_POST['severity'] ?? 'minor');
+                $serviceIds      = $_POST['service_ids'] ?? [];
+                $serviceIds      = is_array($serviceIds)
+                    ? array_values(array_unique(array_filter(array_map('intval', $serviceIds), static fn(int $id): bool => $id > 0)))
+                    : [];
+                $validSeverities = ['minor', 'major', 'critical'];
+
+                if (
+                    $incidentId <= 0 ||
+                    $title === '' ||
+                    $serviceIds === [] ||
+                    !in_array($severity, $validSeverities, true)
+                ) {
+                    setFlash('danger', 'Vui lòng nhập đầy đủ tiêu đề, mức độ hợp lệ và chọn ít nhất 1 dịch vụ bị ảnh hưởng.');
+                } else {
+                    $pdo->beginTransaction();
+
+                    $chkStmt = $pdo->prepare('SELECT id, title FROM incidents WHERE id = :id FOR UPDATE');
+                    $chkStmt->execute([':id' => $incidentId]);
+                    if (!$chkStmt->fetch()) {
+                        throw new RuntimeException('Không tìm thấy sự cố cần chỉnh sửa.');
+                    }
+
+                    $oldSvcStmt = $pdo->prepare('SELECT service_id FROM incident_services WHERE incident_id = :inc_id');
+                    $oldSvcStmt->execute([':inc_id' => $incidentId]);
+                    $oldServiceIds = array_map('intval', $oldSvcStmt->fetchAll(PDO::FETCH_COLUMN));
+
+                    $stmtUpdInc = $pdo->prepare(
+                        'UPDATE incidents SET title = :title, severity = :severity, updated_at = NOW() WHERE id = :id'
+                    );
+                    $stmtUpdInc->execute([
+                        ':title'    => $title,
+                        ':severity' => $severity,
+                        ':id'       => $incidentId,
+                    ]);
+
+                    $pdo->prepare('DELETE FROM incident_services WHERE incident_id = :inc_id')->execute([':inc_id' => $incidentId]);
+                    $stmtRel = $pdo->prepare('INSERT INTO incident_services (incident_id, service_id) VALUES (:inc_id, :svc_id)');
+                    foreach ($serviceIds as $sid) {
+                        $stmtRel->execute([':inc_id' => $incidentId, ':svc_id' => $sid]);
+                    }
+
+                    $allAffectedIds = array_values(array_unique(array_merge($oldServiceIds, $serviceIds)));
+                    foreach ($allAffectedIds as $sid) {
+                        reconcileServiceStatus($pdo, (int) $sid, $adminId, "Cập nhật thông tin sự cố #{$incidentId}: {$title}");
+                    }
+
+                    $pdo->commit();
+                    logAction($pdo, $adminId, $adminName, 'edit_incident', 'incident', $incidentId, "Chỉnh sửa thông tin sự cố #{$incidentId}: {$title} ({$severity})");
+                    setFlash('success', "Đã cập nhật thông tin sự cố #{$incidentId} thành công!");
+                }
+                break;
+
             // ── CẬP NHẬT TIẾN ĐỘ SỰ CỐ ──────────────────────
             case 'add_incident_update':
                 $incidentId = (int) ($_POST['incident_id'] ?? 0);
@@ -1023,7 +1080,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     $targetHash = '';
     if (in_array($action, ['create_user', 'reset_user_password', 'update_user_role', 'toggle_user_status', 'delete_user', 'approve_reset_request', 'cancel_reset_request', 'verify_subscription', 'delete_subscription'], true)) {
         $targetHash = '#tab-subscribers';
-    } elseif (in_array($action, ['create_incident', 'add_incident_update', 'resolve_incident', 'delete_incident'], true)) {
+    } elseif (in_array($action, ['create_incident', 'update_incident', 'add_incident_update', 'resolve_incident', 'delete_incident'], true)) {
         $targetHash = '#tab-incidents';
     } elseif (in_array($action, ['create_maintenance', 'update_maintenance', 'update_maintenance_status', 'delete_maintenance'], true)) {
         $targetHash = '#tab-maintenances';
@@ -1067,7 +1124,8 @@ $services = $servicesStmt->fetchAll();
 // Fetch Incidents with updates
 $incidentsStmt = $pdo->query(
     'SELECT i.*, u.username AS creator_name,
-            GROUP_CONCAT(DISTINCT s.name ORDER BY s.name SEPARATOR ", ") AS affected_services
+            GROUP_CONCAT(DISTINCT s.name ORDER BY s.name SEPARATOR ", ") AS affected_services,
+            GROUP_CONCAT(DISTINCT s.id) AS affected_service_ids
      FROM incidents i
      LEFT JOIN users u ON u.id = i.created_by
      LEFT JOIN incident_services isc ON isc.incident_id = i.id
@@ -1963,6 +2021,11 @@ $aiSettings = loadAiSettings();
                       <button class="btn btn-sm btn-primary me-1" data-bs-toggle="modal" data-bs-target="#modalAddUpdate<?= $inc['id'] ?>">
                         <i class="fa-solid fa-comment-dots me-1"></i>Cập nhật
                       </button>
+                      <?php if ($adminRole !== 'student'): ?>
+                        <button type="button" class="btn btn-sm btn-outline-primary me-1" data-bs-toggle="modal" data-bs-target="#modalEditIncident<?= $inc['id'] ?>" title="Chỉnh sửa thông tin sự cố">
+                          <i class="fa-solid fa-pen-to-square"></i>
+                        </button>
+                      <?php endif; ?>
                       <?php if ($inc['status'] !== 'resolved'): ?>
                         <form method="POST" action="index.php" class="d-inline me-1" onsubmit="return confirm('Đóng sự cố và khôi phục dịch vụ về bình thường?');">
                           <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>" />
@@ -2043,6 +2106,57 @@ $aiSettings = loadAiSettings();
                     <div class="modal-footer border-0">
                       <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Đóng</button>
                       <button type="submit" class="btn btn-primary" style="background-color:var(--teal-primary);border-color:var(--teal-primary)">Đăng Cập Nhật</button>
+                    </div>
+                  </form>
+                </div>
+              </div>
+            </div>
+          <?php endforeach; endif; ?>
+
+          <!-- Modals Chỉnh Sửa Thông Tin Sự Cố (đặt ngoài bảng) -->
+          <?php if ($adminRole !== 'student' && !empty($incidents)): foreach ($incidents as $inc):
+            $selectedIncSvcIds = array_filter(array_map('intval', explode(',', (string)($inc['affected_service_ids'] ?? ''))));
+          ?>
+            <div class="modal fade" id="modalEditIncident<?= $inc['id'] ?>" tabindex="-1">
+              <div class="modal-dialog modal-lg modal-dialog-centered">
+                <div class="modal-content utc-modal">
+                  <form method="POST" action="index.php">
+                    <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>" />
+                    <input type="hidden" name="action" value="update_incident" />
+                    <input type="hidden" name="incident_id" value="<?= $inc['id'] ?>" />
+                    <div class="modal-header">
+                      <h5 class="modal-title fw-700 text-danger">
+                        <i class="fa-solid fa-pen-to-square me-2"></i>Chỉnh Sửa Sự Cố #<?= $inc['id'] ?>
+                      </h5>
+                      <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body">
+                      <div class="mb-3">
+                        <label class="form-label small fw-600">Tiêu đề sự cố <span class="text-danger">*</span></label>
+                        <input type="text" name="title" class="form-control" value="<?= htmlspecialchars($inc['title']) ?>" required />
+                      </div>
+                      <div class="mb-3">
+                        <label class="form-label small fw-600">Mức độ ảnh hưởng <span class="text-danger">*</span></label>
+                        <select name="severity" class="form-select">
+                          <option value="minor" <?= $inc['severity']==='minor'?'selected':''?>>⚪ Minor (Nhỏ - Gián đoạn nhẹ)</option>
+                          <option value="major" <?= $inc['severity']==='major'?'selected':''?>>🟠 Major (Lớn - Gián đoạn một phần)</option>
+                          <option value="critical" <?= $inc['severity']==='critical'?'selected':''?>>🔴 Critical (Nghiêm trọng - Mất kết nối toàn hệ thống)</option>
+                        </select>
+                      </div>
+                      <div class="mb-3">
+                        <label class="form-label small fw-600">Dịch vụ bị ảnh hưởng (Giữ Ctrl để chọn nhiều) <span class="text-danger">*</span></label>
+                        <select name="service_ids[]" class="form-select" multiple size="5" required>
+                          <?php foreach ($services as $s): ?>
+                            <option value="<?= $s['id'] ?>" <?= in_array((int)$s['id'], $selectedIncSvcIds, true) ? 'selected' : '' ?>>
+                              <?= htmlspecialchars($s['name']) ?>
+                            </option>
+                          <?php endforeach; ?>
+                        </select>
+                      </div>
+                    </div>
+                    <div class="modal-footer border-0">
+                      <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Hủy</button>
+                      <button type="submit" class="btn btn-danger">Lưu Thay Đổi</button>
                     </div>
                   </form>
                 </div>

@@ -25,6 +25,7 @@ function canPerform(string $action, string $role): bool {
         $editorAllowedActions = [
             'quick_status',
             'create_incident',
+            'update_incident',
             'add_incident_update',
             'resolve_incident',
             'create_maintenance',

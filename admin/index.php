@@ -1320,7 +1320,7 @@ $statusHistory = $pdo->query(
      FROM service_status_history ssh
      LEFT JOIN services s ON s.id = ssh.service_id
      LEFT JOIN users u ON u.id = ssh.changed_by
-     ORDER BY ssh.created_at DESC LIMIT 20'
+     ORDER BY ssh.created_at DESC LIMIT 100'
 )->fetchAll();
 
 // Analytics / Uptime calculation for 90 days per service
@@ -3016,9 +3016,17 @@ $aiSettings = loadAiSettings();
           <!-- Bảng 2: Lịch sử thay đổi trạng thái dịch vụ -->
           <div class="col-lg-5">
             <div class="utc-card p-4 h-100">
-              <h6 class="fw-800 mb-3" style="color:var(--teal-primary)"><i class="fa-solid fa-timeline me-2"></i>Lịch Sử Thay Đổi Trạng Thái Dịch Vụ</h6>
+              <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+                <h6 class="fw-800 mb-0" style="color:var(--teal-primary)"><i class="fa-solid fa-timeline me-2"></i>Lịch Sử Thay Đổi Trạng Thái Dịch Vụ</h6>
+                <div class="d-flex align-items-center gap-2">
+                  <input type="text" id="statusHistSearchInput" class="form-control form-control-sm" style="width: 150px;" placeholder="Lọc lịch sử..." oninput="filterStatusHistoryTable()" />
+                  <button type="button" class="btn btn-sm btn-outline-teal text-nowrap" onclick="exportStatusHistoryCsv()" title="Xuất file CSV lịch sử trạng thái dịch vụ">
+                    <i class="fa-solid fa-file-csv me-1"></i>Xuất CSV
+                  </button>
+                </div>
+              </div>
               <div class="table-responsive admin-table border" style="max-height: 480px; overflow-y: auto;">
-                <table class="table align-middle mb-0 small">
+                <table class="table align-middle mb-0 small" id="statusHistoryTable">
                   <thead>
                     <tr><th>Thời Gian</th><th>Dịch Vụ</th><th>Chuyển Đổi</th><th>Lý Do / Người Đổi</th></tr>
                   </thead>
@@ -3026,7 +3034,9 @@ $aiSettings = loadAiSettings();
                     <?php if (empty($statusHistory)): ?>
                       <tr><td colspan="4" class="text-center py-4 text-muted">Chưa có thay đổi nào.</td></tr>
                     <?php else: foreach ($statusHistory as $sh): ?>
-                      <tr>
+                      <tr class="status-history-row"
+                          data-history-id="<?= (int)$sh['id'] ?>"
+                          data-search="<?= htmlspecialchars(mb_strtolower(($sh['service_name'] ?? '') . ' ' . ($sh['old_status'] ?? '') . ' ' . ($sh['new_status'] ?? '') . ' ' . ($sh['reason'] ?? '') . ' ' . ($sh['changer_name'] ?? ''))) ?>">
                         <td class="text-muted"><?= date('d/m H:i', strtotime($sh['created_at'])) ?></td>
                         <td><strong><?= htmlspecialchars($sh['service_name'] ?? "#{$sh['service_id']}") ?></strong></td>
                         <td>
@@ -4756,6 +4766,14 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
     filterGroupsTable();
   }
 
+  function filterStatusHistoryTable() {
+    const searchVal = (document.getElementById('statusHistSearchInput')?.value || '').trim().toLowerCase();
+    document.querySelectorAll('#statusHistoryTable tbody tr.status-history-row').forEach(r => {
+      const rSearch = r.getAttribute('data-search') || '';
+      r.style.display = (!searchVal || rSearch.includes(searchVal)) ? '' : 'none';
+    });
+  }
+
   function filterUsersTable() {
     const searchVal = (document.getElementById('userSearchInput')?.value || '').trim().toLowerCase();
     const roleVal = document.getElementById('userRoleFilter')?.value || 'all';
@@ -5058,6 +5076,32 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
     downloadCsvFile(
       'Nhom_Dich_Vu_UTH_STATUS_' + new Date().toISOString().slice(0, 10) + '.csv',
       ['ID', 'Tên Phân Nhóm', 'Mô Tả', 'Số Dịch Vụ', 'Thứ Tự'],
+      rowsToExport
+    );
+  }
+
+  function exportStatusHistoryCsv() {
+    const histData = <?= json_encode($statusHistory, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
+    const visibleIds = new Set(
+      Array.from(document.querySelectorAll('#statusHistoryTable tbody tr.status-history-row'))
+        .filter(r => r.style.display !== 'none')
+        .map(r => parseInt(r.getAttribute('data-history-id') || '0', 10))
+    );
+    const rowsToExport = histData
+      .filter(sh => visibleIds.has(parseInt(sh.id || '0', 10)))
+      .map(sh => [
+        sh.id || '',
+        sh.created_at || '',
+        sh.service_name || `#${sh.service_id}`,
+        sh.old_status || '',
+        sh.new_status || '',
+        sh.reason || '',
+        sh.changer_name || 'System'
+      ]);
+
+    downloadCsvFile(
+      'Lich_Su_Trang_Thai_Dich_Vu_UTH_STATUS_' + new Date().toISOString().slice(0, 10) + '.csv',
+      ['ID', 'Thời Gian', 'Dịch Vụ', 'Trạng Thái Cũ', 'Trạng Thái Mới', 'Lý Do', 'Người Đổi'],
       rowsToExport
     );
   }

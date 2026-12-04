@@ -3392,6 +3392,9 @@ $aiSettings = loadAiSettings();
               </p>
             </div>
             <div class="d-flex align-items-center gap-2">
+              <button type="button" class="btn btn-sm btn-outline-teal fw-600" onclick="exportFifoReportsCsv()" title="Xuất danh sách hàng đợi FIFO đang hiển thị ra file CSV">
+                <i class="fa-solid fa-file-csv me-1"></i>Xuất CSV
+              </button>
               <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-3 py-1-5 rounded-pill fw-700">
                 <i class="fa-solid fa-clock me-1"></i><?= $pendingFifoCount ?> sự cố chờ xử lý
               </span>
@@ -3463,7 +3466,8 @@ $aiSettings = loadAiSettings();
                       $waitText = $diffMins < 60 ? "{$diffMins} phút trước" : (int) floor($diffMins / 60) . 'h ' . ($diffMins % 60) . 'm trước';
                       $dateStr = date('Y-m-d', $createdTs);
                   ?>
-                    <tr class="fifo-row <?= $isTopPriority ? 'table-warning' : '' ?>" 
+                    <tr class="fifo-row <?= $isTopPriority ? 'table-warning' : '' ?>"
+                        data-report-id="<?= (int)$rep['id'] ?>"
                         data-status="<?= htmlspecialchars($rep['status']) ?>"
                         data-date="<?= $dateStr ?>"
                         data-search="<?= htmlspecialchars(strtolower(($rep['student_code'] ?? '') . ' ' . $rep['reporter_name'] . ' ' . $rep['service_name'] . ' ' . $rep['title'] . ' ' . ($rep['location'] ?? ''))) ?>">
@@ -4942,6 +4946,36 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
     downloadCsvFile(
       'Lich_Bao_Tri_UTH_STATUS_' + new Date().toISOString().slice(0, 10) + '.csv',
       ['ID', 'Tiêu Đề', 'Mô Tả', 'Dịch Vụ Ảnh Hưởng', 'Trạng Thái', 'Bắt Đầu', 'Dự Kiến Xong'],
+      rowsToExport
+    );
+  }
+
+  function exportFifoReportsCsv() {
+    const fifoData = <?= json_encode($fifoIncidents, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
+    const visibleIds = new Set(
+      Array.from(document.querySelectorAll('#fifoTable tbody tr.fifo-row'))
+        .filter(r => r.style.display !== 'none')
+        .map(r => parseInt(r.getAttribute('data-report-id') || '0', 10))
+    );
+    const rowsToExport = fifoData
+      .filter(item => visibleIds.has(parseInt(item.id || '0', 10)))
+      .map(item => [
+        item.id || '',
+        item.reporter_name || '',
+        item.student_code || '',
+        item.reporter_email || '',
+        item.service_name || 'Hệ thống chung',
+        item.location || '',
+        item.title || '',
+        item.severity || '',
+        item.status || '',
+        item.admin_note || '',
+        item.created_at || ''
+      ]);
+
+    downloadCsvFile(
+      'Hang_Doi_Su_Co_FIFO_UTH_STATUS_' + new Date().toISOString().slice(0, 10) + '.csv',
+      ['ID', 'Người Báo', 'Mã SV', 'Email', 'Dịch Vụ', 'Vị Trí', 'Tiêu Đề', 'Mức Độ', 'Trạng Thái', 'Ghi Chú IT', 'Thời Gian Gửi'],
       rowsToExport
     );
   }

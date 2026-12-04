@@ -121,6 +121,17 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         exit;
     }
 
+    if (in_array($action, ['create_service', 'update_service', 'create_group', 'update_group'], true)) {
+        $input = $_POST['sort_order'] ?? '';
+        if ($input !== '' && (!is_string($input) || !ctype_digit($input) || (int) $input > 255)) {
+            setFlash('danger', 'Thứ tự sắp xếp phải là số nguyên từ 0 đến 255.');
+            $targetHash = str_ends_with($action, '_group') ? '#tab-groups' : '';
+            header('Location: index.php' . $targetHash);
+            exit;
+        }
+        $sortOrder = (int) $input;
+    }
+
     try {
         switch ($action) {
             // ── ĐỔI TRẠNG THÁI NHANH DỊCH VỤ ─────────────────
@@ -163,7 +174,6 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 $icon        = trim($_POST['icon'] ?? 'fa-server');
                 $status      = trim($_POST['status'] ?? 'operational');
                 $validStatuses = ['operational', 'degraded', 'partial_outage', 'major_outage', 'maintenance'];
-                $sortOrder   = (int) ($_POST['sort_order'] ?? 0);
                 $checkUrl    = trim($_POST['check_url'] ?? '');
 
                 if ($name === '' || $groupId <= 0 || !in_array($status, $validStatuses, true)) {
@@ -197,7 +207,6 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 $icon        = trim($_POST['icon'] ?? 'fa-server');
                 $status      = trim($_POST['status'] ?? 'operational');
                 $validStatuses = ['operational', 'degraded', 'partial_outage', 'major_outage', 'maintenance'];
-                $sortOrder   = (int) ($_POST['sort_order'] ?? 0);
                 $checkUrl    = trim($_POST['check_url'] ?? '');
 
                 if ($serviceId <= 0 || $name === '' || $groupId <= 0 || !in_array($status, $validStatuses, true)) {
@@ -265,7 +274,6 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             case 'create_group':
                 $name        = trim($_POST['name'] ?? '');
                 $description = trim($_POST['description'] ?? '');
-                $sortOrder   = (int) ($_POST['sort_order'] ?? 0);
 
                 if ($name === '') {
                     setFlash('danger', 'Tên nhóm dịch vụ không được để trống.');
@@ -290,7 +298,6 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 $groupId     = (int) ($_POST['group_id'] ?? 0);
                 $name        = trim($_POST['name'] ?? '');
                 $description = trim($_POST['description'] ?? '');
-                $sortOrder   = (int) ($_POST['sort_order'] ?? 0);
 
                 if ($groupId <= 0 || $name === '') {
                     setFlash('danger', 'Thông tin nhóm dịch vụ không hợp lệ.');
@@ -1911,7 +1918,7 @@ $aiSettings = loadAiSettings();
                         </div>
                         <div class="col-sm-6">
                           <label class="form-label small fw-600">Thứ Tự Sắp Xếp</label>
-                          <input type="number" name="sort_order" class="form-control" value="<?= (int) $s['sort_order'] ?>" />
+                          <input type="number" name="sort_order" min="0" max="255" step="1" class="form-control" value="<?= (int) $s['sort_order'] ?>" />
                         </div>
                       </div>
                       <div class="mb-3">
@@ -2460,7 +2467,7 @@ $aiSettings = loadAiSettings();
                       </div>
                       <div class="mb-3">
                         <label class="form-label small fw-600">Thứ tự sắp xếp</label>
-                        <input type="number" name="sort_order" class="form-control" value="<?= (int)$g['sort_order'] ?>" />
+                        <input type="number" name="sort_order" min="0" max="255" step="1" class="form-control" value="<?= (int)$g['sort_order'] ?>" />
                       </div>
                     </div>
                     <div class="modal-footer border-0">
@@ -3737,7 +3744,7 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
               </div>
               <div class="col-sm-6">
                 <label class="form-label small fw-600">Thứ tự sắp xếp</label>
-                <input type="number" name="sort_order" class="form-control" value="1" />
+                <input type="number" name="sort_order" min="0" max="255" step="1" class="form-control" value="1" />
               </div>
             </div>
             <div class="mb-3">
@@ -3790,7 +3797,7 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
             </div>
             <div class="mb-3">
               <label class="form-label small fw-600">Thứ tự sắp xếp</label>
-              <input type="number" name="sort_order" class="form-control" value="1" />
+              <input type="number" name="sort_order" min="0" max="255" step="1" class="form-control" value="1" />
             </div>
           </div>
           <div class="modal-footer border-0">

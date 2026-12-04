@@ -1,6 +1,6 @@
 <?php
 /**
- * UTC STATUS – Phân Quyền Vai Trò & Hành Động (Role-Based Access Control)
+ * UTH STATUS – Phân Quyền Vai Trò & Hành Động (Role-Based Access Control)
  */
 
 declare(strict_types=1);

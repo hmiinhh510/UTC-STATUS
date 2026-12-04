@@ -1087,6 +1087,68 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 setFlash('success', "Đã xóa kênh nhận thông báo {$endpoint}.");
                 break;
 
+            // ── CẬP NHẬT HỒ SƠ CÁ NHÂN (ADMIN / EDITOR) ──────────────────────
+            case 'update_own_profile':
+                $fullName = trim($_POST['full_name'] ?? '');
+                $email    = trim($_POST['email'] ?? '');
+
+                if ($fullName === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                    setFlash('danger', 'Vui lòng nhập đầy đủ họ tên và địa chỉ email hợp lệ.');
+                    break;
+                }
+
+                $dupEmailStmt = $pdo->prepare('SELECT id FROM users WHERE email = :email AND id != :id LIMIT 1');
+                $dupEmailStmt->execute([':email' => $email, ':id' => $adminId]);
+                if ($dupEmailStmt->fetch()) {
+                    setFlash('danger', 'Email này đã được sử dụng bởi một tài khoản khác.');
+                    break;
+                }
+
+                $pdo->prepare(
+                    'UPDATE users SET full_name = :fn, email = :email, updated_at = NOW() WHERE id = :id'
+                )->execute([
+                    ':fn'    => $fullName,
+                    ':email' => $email,
+                    ':id'    => $adminId,
+                ]);
+                $_SESSION['admin_name'] = $fullName;
+                $adminName = $fullName;
+                logAction($pdo, $adminId, $adminName, 'update_own_profile', 'user', $adminId, "Cập nhật hồ sơ cá nhân ({$email})");
+                setFlash('success', 'Đã cập nhật thông tin hồ sơ cá nhân thành công!');
+                break;
+
+            // ── TỰ ĐỔI MẬT KHẨU CÁ NHÂN (ADMIN / EDITOR) ─────────────────────
+            case 'change_own_password':
+                $currentPass = $_POST['current_password'] ?? '';
+                $newPass     = $_POST['new_password'] ?? '';
+                $confirmPass = $_POST['confirm_password'] ?? '';
+
+                if ($currentPass === '' || strlen($newPass) < 6) {
+                    setFlash('danger', 'Mật khẩu mới phải có ít nhất 6 ký tự và phải nhập mật khẩu hiện tại.');
+                    break;
+                }
+                if ($newPass !== $confirmPass) {
+                    setFlash('danger', 'Xác nhận mật khẩu mới không khớp.');
+                    break;
+                }
+
+                $pwStmt = $pdo->prepare('SELECT password FROM users WHERE id = :id LIMIT 1');
+                $pwStmt->execute([':id' => $adminId]);
+                $currentHash = (string) $pwStmt->fetchColumn();
+                if ($currentHash === '' || !password_verify($currentPass, $currentHash)) {
+                    setFlash('danger', 'Mật khẩu hiện tại không chính xác.');
+                    break;
+                }
+
+                $newHash = password_hash($newPass, PASSWORD_DEFAULT);
+                $pdo->prepare('UPDATE users SET password = :pw, updated_at = NOW() WHERE id = :id')->execute([
+                    ':pw' => $newHash,
+                    ':id' => $adminId,
+                ]);
+                logAction($pdo, $adminId, $adminName, 'change_own_password', 'user', $adminId, 'Tự đổi mật khẩu đăng nhập thành công');
+                setFlash('success', 'Đã đổi mật khẩu tài khoản của bạn thành công!');
+                break;
+
             // ── CẤU HÌNH TRỢ LÝ ẢO AI (AI ASSISTANT SETTINGS) ─────────────────
             case 'save_ai_settings':
                 require_once __DIR__ . '/../config/ai_config.php';
@@ -1156,6 +1218,16 @@ $maintenanceCount = (int) $adminMetrics['maintenance_services_count'];
 $activeIncidentsCount = (int) $adminMetrics['effective_active_incidents'];
 $effectiveMaintenanceCount = (int) $adminMetrics['effective_maintenances_count'];
 $totalSubscribers = (int) $pdo->query('SELECT COUNT(*) FROM subscriptions WHERE verified = 1')->fetchColumn();
+
+$profileStmt = $pdo->prepare('SELECT id, username, full_name, email, role FROM users WHERE id = :id LIMIT 1');
+$profileStmt->execute([':id' => $adminId]);
+$currentAdminUser = $profileStmt->fetch() ?: [
+    'id'        => $adminId,
+    'username'  => '',
+    'full_name' => $adminName,
+    'email'     => '',
+    'role'      => $adminRole,
+];
 
 // Fetch Groups and Services
 $groups = $pdo->query('SELECT * FROM service_groups ORDER BY sort_order ASC, id ASC')->fetchAll();
@@ -1587,6 +1659,10 @@ $aiSettings = loadAiSettings();
             <?php endif; ?>
           </div>
         </div>
+
+        <button type="button" class="btn btn-sm btn-outline-secondary d-none d-sm-inline-flex align-items-center gap-1" data-bs-toggle="modal" data-bs-target="#modalAdminProfile" title="Hồ sơ cá nhân &amp; Đổi mật khẩu">
+          <i class="fa-solid fa-user-gear"></i>Tài khoản
+        </button>
 
         <a href="logout.php" class="btn btn-sm btn-outline-danger" title="Đăng xuất">
           <i class="fa-solid fa-right-from-bracket me-1"></i>Đăng xuất
@@ -4128,6 +4204,62 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
             </button>
           </div>
         </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Hồ Sơ Cá Nhân & Tự Đổi Mật Khẩu -->
+  <div class="modal fade" id="modalAdminProfile" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content utc-modal">
+        <div class="modal-header">
+          <h5 class="modal-title fw-700" style="color:var(--teal-primary)">
+            <i class="fa-solid fa-user-gear me-2"></i>Tài Khoản Cá Nhân (<?= htmlspecialchars($currentAdminUser['username'] ?: $adminName) ?>)
+          </h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <form method="POST" action="index.php" class="mb-4 pb-3 border-bottom">
+            <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>" />
+            <input type="hidden" name="action" value="update_own_profile" />
+            <h6 class="fw-700 small text-uppercase text-muted mb-2">Thông tin cá nhân</h6>
+            <div class="mb-2">
+              <label class="form-label small fw-600">Họ và tên <span class="text-danger">*</span></label>
+              <input type="text" name="full_name" class="form-control form-control-sm" value="<?= htmlspecialchars($currentAdminUser['full_name'] ?? $adminName) ?>" required />
+            </div>
+            <div class="mb-3">
+              <label class="form-label small fw-600">Email liên hệ <span class="text-danger">*</span></label>
+              <input type="email" name="email" class="form-control form-control-sm" value="<?= htmlspecialchars($currentAdminUser['email'] ?? '') ?>" required />
+            </div>
+            <button type="submit" class="btn btn-sm btn-primary" style="background-color:var(--teal-primary);border-color:var(--teal-primary)">
+              <i class="fa-solid fa-floppy-disk me-1"></i>Lưu Hồ Sơ
+            </button>
+          </form>
+
+          <form method="POST" action="index.php">
+            <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>" />
+            <input type="hidden" name="action" value="change_own_password" />
+            <h6 class="fw-700 small text-uppercase text-muted mb-2">Đổi mật khẩu đăng nhập</h6>
+            <div class="mb-2">
+              <label class="form-label small fw-600">Mật khẩu hiện tại <span class="text-danger">*</span></label>
+              <input type="password" name="current_password" class="form-control form-control-sm" required />
+            </div>
+            <div class="mb-2">
+              <label class="form-label small fw-600">Mật khẩu mới (tối thiểu 6 ký tự) <span class="text-danger">*</span></label>
+              <input type="password" name="new_password" class="form-control form-control-sm" minlength="6" required />
+            </div>
+            <div class="mb-3">
+              <label class="form-label small fw-600">Xác nhận mật khẩu mới <span class="text-danger">*</span></label>
+              <input type="password" name="confirm_password" class="form-control form-control-sm" minlength="6" required />
+            </div>
+            <button type="submit" class="btn btn-sm btn-danger">
+              <i class="fa-solid fa-key me-1"></i>Đổi Mật Khẩu
+            </button>
+          </form>
+        </div>
+        <div class="modal-footer border-0">
+          <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Đóng</button>
+        </div>
       </div>
     </div>
   </div>

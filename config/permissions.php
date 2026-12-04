@@ -32,7 +32,9 @@ function canPerform(string $action, string $role): bool {
             'update_maintenance',
             'update_maintenance_status',
             'run_health_check',
-            'update_fifo_incident'
+            'update_fifo_incident',
+            'update_own_profile',
+            'change_own_password'
         ];
         return in_array($action, $editorAllowedActions, true);
     }

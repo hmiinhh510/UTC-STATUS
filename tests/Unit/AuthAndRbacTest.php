@@ -27,6 +27,8 @@ class AuthAndRbacTest extends TestCase {
             'update_maintenance_status',
             'run_health_check',
             'update_fifo_incident',
+            'update_own_profile',
+            'change_own_password',
             'any_custom_action'
         ];
 
@@ -48,7 +50,9 @@ class AuthAndRbacTest extends TestCase {
             'create_maintenance',
             'update_maintenance_status',
             'run_health_check',
-            'update_fifo_incident'
+            'update_fifo_incident',
+            'update_own_profile',
+            'change_own_password'
         ];
 
         foreach ($allowedActions as $action) {
@@ -91,7 +95,9 @@ class AuthAndRbacTest extends TestCase {
             'create_maintenance',
             'update_maintenance_status',
             'update_fifo_incident',
-            'run_health_check'
+            'run_health_check',
+            'update_own_profile',
+            'change_own_password'
         ];
 
         foreach ($actions as $action) {

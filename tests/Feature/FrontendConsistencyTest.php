@@ -209,4 +209,43 @@ class FrontendConsistencyTest extends TestCase {
         $this->assertStringContainsString("case 'update_incident':", $adminSource);
         $this->assertStringContainsString('name="action" value="update_incident"', $adminSource);
     }
+
+    public function testAdminDashboardRendersProfileModalRefactoredAssetsAndNewExports(): void {
+        $adminSession = [
+            'admin_id'   => 1,
+            'admin_name' => 'Admin User',
+            'admin_role' => 'admin'
+        ];
+
+        $res = $this->callEndpoint('admin/index.php', [], [], $adminSession);
+        $html = $res['stdout'];
+
+        $expectedTokens = [
+            'modalAdminProfile',
+            'assets/css/admin.css',
+            'assets/js/admin.js',
+            'exportFifoReportsCsv',
+            'exportGroupsCsv',
+            'exportStatusHistoryCsv',
+            'grpSearchInput',
+            'statusHistSearchInput',
+            'svcVisibleCount',
+            'Sự cố Công bố',
+            'Báo cáo SV (FIFO)',
+        ];
+
+        foreach ($expectedTokens as $token) {
+            $this->assertStringContainsString(
+                $token,
+                $html,
+                "Dashboard Admin phải chứa thành phần mới: {$token}"
+            );
+        }
+
+        $adminSource = file_get_contents(__DIR__ . '/../../admin/index.php');
+        $this->assertTrue(is_string($adminSource));
+        $this->assertStringContainsString("case 'update_own_profile':", $adminSource);
+        $this->assertStringContainsString("case 'change_own_password':", $adminSource);
+        $this->assertStringContainsString('$allowedModels', $adminSource);
+    }
 }

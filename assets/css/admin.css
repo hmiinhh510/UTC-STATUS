@@ -1,0 +1,111 @@
+/* UTH STATUS – Admin Dashboard Stylesheet */
+
+.admin-nav-bar {
+  background: var(--bg-card);
+  border-bottom: 1px solid var(--border-color);
+}
+.kpi-stat-box {
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 1.2rem;
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+.kpi-icon-box {
+  width: 48px;
+  height: 48px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.4rem;
+}
+.badge-role-admin {
+  background: #dc2626;
+  color: #fff;
+  font-size: 0.72rem;
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-weight: 700;
+}
+.badge-role-editor {
+  background: #eab308;
+  color: #713f12;
+  font-size: 0.72rem;
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-weight: 700;
+}
+.admin-tab-nav .nav-link {
+  color: var(--text-secondary);
+  font-weight: 600;
+  border-radius: var(--radius-sm);
+  padding: 0.55rem 1rem;
+  transition: all 0.2s ease;
+}
+.admin-tab-nav .nav-link.active {
+  background-color: var(--teal-primary);
+  color: #ffffff;
+}
+.admin-table {
+  background: var(--bg-card);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+.admin-table th {
+  background: var(--table-stripe);
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  border-bottom: 2px solid var(--border-color);
+  padding: 0.85rem 1rem;
+}
+.admin-table td {
+  padding: 0.85rem 1rem;
+  vertical-align: middle;
+  border-bottom: 1px solid var(--border-color);
+}
+.sla-metric-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 1.25rem;
+  box-shadow: var(--shadow-sm);
+  transition: all 0.2s ease;
+  height: 100%;
+}
+.sla-metric-card:hover {
+  box-shadow: var(--shadow-md);
+  border-color: rgba(0, 122, 120, 0.4);
+}
+.sla-progress-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--border-color);
+  overflow: hidden;
+}
+.sla-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.5s ease;
+}
+@media print {
+  header, .admin-tab-nav, .no-print, .btn, .badge-role-admin {
+    display: none !important;
+  }
+  .tab-pane {
+    display: block !important;
+    opacity: 1 !important;
+  }
+  body {
+    background: #ffffff !important;
+  }
+  .utc-card, .sla-metric-card {
+    box-shadow: none !important;
+    border: 1px solid #cbd5e1 !important;
+  }
+}

@@ -1087,6 +1087,68 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 setFlash('success', "Đã xóa kênh nhận thông báo {$endpoint}.");
                 break;
 
+            // ── CẬP NHẬT HỒ SƠ CÁ NHÂN (ADMIN / EDITOR) ──────────────────────
+            case 'update_own_profile':
+                $fullName = trim($_POST['full_name'] ?? '');
+                $email    = trim($_POST['email'] ?? '');
+
+                if ($fullName === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                    setFlash('danger', 'Vui lòng nhập đầy đủ họ tên và địa chỉ email hợp lệ.');
+                    break;
+                }
+
+                $dupEmailStmt = $pdo->prepare('SELECT id FROM users WHERE email = :email AND id != :id LIMIT 1');
+                $dupEmailStmt->execute([':email' => $email, ':id' => $adminId]);
+                if ($dupEmailStmt->fetch()) {
+                    setFlash('danger', 'Email này đã được sử dụng bởi một tài khoản khác.');
+                    break;
+                }
+
+                $pdo->prepare(
+                    'UPDATE users SET full_name = :fn, email = :email, updated_at = NOW() WHERE id = :id'
+                )->execute([
+                    ':fn'    => $fullName,
+                    ':email' => $email,
+                    ':id'    => $adminId,
+                ]);
+                $_SESSION['admin_name'] = $fullName;
+                $adminName = $fullName;
+                logAction($pdo, $adminId, $adminName, 'update_own_profile', 'user', $adminId, "Cập nhật hồ sơ cá nhân ({$email})");
+                setFlash('success', 'Đã cập nhật thông tin hồ sơ cá nhân thành công!');
+                break;
+
+            // ── TỰ ĐỔI MẬT KHẨU CÁ NHÂN (ADMIN / EDITOR) ─────────────────────
+            case 'change_own_password':
+                $currentPass = $_POST['current_password'] ?? '';
+                $newPass     = $_POST['new_password'] ?? '';
+                $confirmPass = $_POST['confirm_password'] ?? '';
+
+                if ($currentPass === '' || strlen($newPass) < 6) {
+                    setFlash('danger', 'Mật khẩu mới phải có ít nhất 6 ký tự và phải nhập mật khẩu hiện tại.');
+                    break;
+                }
+                if ($newPass !== $confirmPass) {
+                    setFlash('danger', 'Xác nhận mật khẩu mới không khớp.');
+                    break;
+                }
+
+                $pwStmt = $pdo->prepare('SELECT password FROM users WHERE id = :id LIMIT 1');
+                $pwStmt->execute([':id' => $adminId]);
+                $currentHash = (string) $pwStmt->fetchColumn();
+                if ($currentHash === '' || !password_verify($currentPass, $currentHash)) {
+                    setFlash('danger', 'Mật khẩu hiện tại không chính xác.');
+                    break;
+                }
+
+                $newHash = password_hash($newPass, PASSWORD_DEFAULT);
+                $pdo->prepare('UPDATE users SET password = :pw, updated_at = NOW() WHERE id = :id')->execute([
+                    ':pw' => $newHash,
+                    ':id' => $adminId,
+                ]);
+                logAction($pdo, $adminId, $adminName, 'change_own_password', 'user', $adminId, 'Tự đổi mật khẩu đăng nhập thành công');
+                setFlash('success', 'Đã đổi mật khẩu tài khoản của bạn thành công!');
+                break;
+
             // ── CẤU HÌNH TRỢ LÝ ẢO AI (AI ASSISTANT SETTINGS) ─────────────────
             case 'save_ai_settings':
                 require_once __DIR__ . '/../config/ai_config.php';
@@ -1094,6 +1156,16 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 $model = trim($_POST['gemini_model'] ?? 'gemini-1.5-flash');
                 $preferOffline = !empty($_POST['prefer_smart_offline']);
                 $soundEnabled = !empty($_POST['sound_enabled']);
+
+                $allowedModels = ['gemini-1.5-flash', 'gemini-2.0-flash-exp', 'gemini-1.5-pro'];
+                if (!in_array($model, $allowedModels, true)) {
+                    setFlash('danger', 'Mô hình AI không hợp lệ. Vui lòng chọn một trong các mô hình được hỗ trợ.');
+                    break;
+                }
+                if ($apiKey !== '' && preg_match('/\s/', $apiKey)) {
+                    setFlash('danger', 'Google Gemini API Key không được chứa khoảng trắng.');
+                    break;
+                }
 
                 saveAiSettings([
                     'gemini_api_key'       => $apiKey,
@@ -1146,6 +1218,16 @@ $maintenanceCount = (int) $adminMetrics['maintenance_services_count'];
 $activeIncidentsCount = (int) $adminMetrics['effective_active_incidents'];
 $effectiveMaintenanceCount = (int) $adminMetrics['effective_maintenances_count'];
 $totalSubscribers = (int) $pdo->query('SELECT COUNT(*) FROM subscriptions WHERE verified = 1')->fetchColumn();
+
+$profileStmt = $pdo->prepare('SELECT id, username, full_name, email, role FROM users WHERE id = :id LIMIT 1');
+$profileStmt->execute([':id' => $adminId]);
+$currentAdminUser = $profileStmt->fetch() ?: [
+    'id'        => $adminId,
+    'username'  => '',
+    'full_name' => $adminName,
+    'email'     => '',
+    'role'      => $adminRole,
+];
 
 // Fetch Groups and Services
 $groups = $pdo->query('SELECT * FROM service_groups ORDER BY sort_order ASC, id ASC')->fetchAll();
@@ -1238,7 +1320,7 @@ $statusHistory = $pdo->query(
      FROM service_status_history ssh
      LEFT JOIN services s ON s.id = ssh.service_id
      LEFT JOIN users u ON u.id = ssh.changed_by
-     ORDER BY ssh.created_at DESC LIMIT 20'
+     ORDER BY ssh.created_at DESC LIMIT 100'
 )->fetchAll();
 
 // Analytics / Uptime calculation for 90 days per service
@@ -1408,117 +1490,8 @@ $aiSettings = loadAiSettings();
       });
     })();
   </script>
-  <style>
-    .admin-nav-bar {
-      background: var(--bg-card);
-      border-bottom: 1px solid var(--border-color);
-    }
-    .kpi-stat-box {
-      background: var(--bg-card);
-      border: 1px solid var(--border-color);
-      border-radius: var(--radius-md);
-      padding: 1.2rem;
-      box-shadow: var(--shadow-sm);
-      display: flex;
-      align-items: center;
-      gap: 1rem;
-    }
-    .kpi-icon-box {
-      width: 48px;
-      height: 48px;
-      border-radius: 10px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 1.4rem;
-    }
-    .badge-role-admin {
-      background: #dc2626;
-      color: #fff;
-      font-size: 0.72rem;
-      padding: 3px 8px;
-      border-radius: 6px;
-      font-weight: 700;
-    }
-    .badge-role-editor {
-      background: #eab308;
-      color: #713f12;
-      font-size: 0.72rem;
-      padding: 3px 8px;
-      border-radius: 6px;
-      font-weight: 700;
-    }
-    .admin-tab-nav .nav-link {
-      color: var(--text-secondary);
-      font-weight: 600;
-      border-radius: var(--radius-sm);
-      padding: 0.55rem 1rem;
-      transition: all 0.2s ease;
-    }
-    .admin-tab-nav .nav-link.active {
-      background-color: var(--teal-primary);
-      color: #ffffff;
-    }
-    .admin-table {
-      background: var(--bg-card);
-      border-radius: var(--radius-md);
-      overflow: hidden;
-    }
-    .admin-table th {
-      background: var(--table-stripe);
-      color: var(--text-secondary);
-      font-size: 0.8rem;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-      border-bottom: 2px solid var(--border-color);
-      padding: 0.85rem 1rem;
-    }
-    .admin-table td {
-      padding: 0.85rem 1rem;
-      vertical-align: middle;
-      border-bottom: 1px solid var(--border-color);
-    }
-    .sla-metric-card {
-      background: var(--bg-card);
-      border: 1px solid var(--border-color);
-      border-radius: var(--radius-md);
-      padding: 1.25rem;
-      box-shadow: var(--shadow-sm);
-      transition: all 0.2s ease;
-      height: 100%;
-    }
-    .sla-metric-card:hover {
-      box-shadow: var(--shadow-md);
-      border-color: rgba(0, 122, 120, 0.4);
-    }
-    .sla-progress-bar {
-      height: 6px;
-      border-radius: 999px;
-      background: var(--border-color);
-      overflow: hidden;
-    }
-    .sla-progress-fill {
-      height: 100%;
-      border-radius: 999px;
-      transition: width 0.5s ease;
-    }
-    @media print {
-      header, .admin-tab-nav, .no-print, .btn, .badge-role-admin {
-        display: none !important;
-      }
-      .tab-pane {
-        display: block !important;
-        opacity: 1 !important;
-      }
-      body {
-        background: #ffffff !important;
-      }
-      .utc-card, .sla-metric-card {
-        box-shadow: none !important;
-        border: 1px solid #cbd5e1 !important;
-      }
-    }
-  </style>
+  <!-- Admin Dashboard Stylesheet -->
+  <link rel="stylesheet" href="../assets/css/admin.css?v=1.0" />
 </head>
 <body style="background-color: var(--bg-page);">
 
@@ -1577,6 +1550,10 @@ $aiSettings = loadAiSettings();
             <?php endif; ?>
           </div>
         </div>
+
+        <button type="button" class="btn btn-sm btn-outline-secondary d-none d-sm-inline-flex align-items-center gap-1" data-bs-toggle="modal" data-bs-target="#modalAdminProfile" title="Hồ sơ cá nhân &amp; Đổi mật khẩu">
+          <i class="fa-solid fa-user-gear"></i>Tài khoản
+        </button>
 
         <a href="logout.php" class="btn btn-sm btn-outline-danger" title="Đăng xuất">
           <i class="fa-solid fa-right-from-bracket me-1"></i>Đăng xuất
@@ -1698,8 +1675,8 @@ $aiSettings = loadAiSettings();
         </button>
       </li>
       <li class="nav-item">
-        <button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-incidents">
-          <i class="fa-solid fa-triangle-exclamation me-1"></i>Sự cố Hệ thống
+        <button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-incidents" title="Sự cố chính thức công bố trên trang trạng thái toàn trường">
+          <i class="fa-solid fa-triangle-exclamation me-1"></i>Sự cố Công bố
           <?php if ($activeIncidentsCount > 0): ?>
             <span class="badge bg-danger rounded-pill ms-1"><?= $activeIncidentsCount ?></span>
           <?php endif; ?>
@@ -1714,8 +1691,8 @@ $aiSettings = loadAiSettings();
         </button>
       </li>
       <li class="nav-item">
-        <button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-fifo-incidents">
-          <i class="fa-solid fa-list-ol me-1"></i>Hàng Đợi Sự Cố (FIFO)
+        <button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-fifo-incidents" title="Báo cáo lỗi do sinh viên/giảng viên gửi lên chờ IT duyệt">
+          <i class="fa-solid fa-list-ol me-1"></i>Báo cáo SV (FIFO)
           <?php if ($pendingFifoCount > 0): ?>
             <span class="badge bg-danger rounded-pill ms-1" title="Có <?= $pendingFifoCount ?> sự cố đang chờ xử lý"><?= $pendingFifoCount ?></span>
           <?php endif; ?>
@@ -1789,7 +1766,7 @@ $aiSettings = loadAiSettings();
                 <?php endforeach; ?>
               </select>
             </div>
-            <div class="col-md-3">
+            <div class="col-md-2">
               <select id="svcStatusFilter" class="form-select form-select-sm" onchange="filterServicesTable()">
                 <option value="all">-- Tất cả trạng thái --</option>
                 <option value="operational">🟢 Hoạt động tốt</option>
@@ -1799,10 +1776,11 @@ $aiSettings = loadAiSettings();
                 <option value="maintenance">🔵 Đang bảo trì</option>
               </select>
             </div>
-            <div class="col-md-1">
-              <button type="button" class="btn btn-sm btn-outline-secondary w-100" onclick="resetServiceFilters()" title="Đặt lại bộ lọc">
+            <div class="col-md-2 d-flex align-items-center gap-2">
+              <button type="button" class="btn btn-sm btn-outline-secondary flex-grow-1" onclick="resetServiceFilters()" title="Đặt lại bộ lọc">
                 <i class="fa-solid fa-rotate-left"></i>
               </button>
+              <span class="badge bg-light text-secondary border text-nowrap" id="svcVisibleCount"><?= count($services) ?>/<?= count($services) ?></span>
             </div>
           </div>
 
@@ -2394,15 +2372,36 @@ $aiSettings = loadAiSettings();
               <h5 class="fw-800 mb-0" style="color:var(--teal-primary)">Quản Lý Nhóm Dịch Vụ</h5>
               <p class="text-muted small mb-0">Phân loại các danh mục dịch vụ trong trường.</p>
             </div>
-            <?php if ($adminRole === 'admin'): ?>
-              <button class="btn btn-sm btn-primary fw-600" style="background-color:var(--teal-primary);border-color:var(--teal-primary)" data-bs-toggle="modal" data-bs-target="#modalAddGroup">
-                <i class="fa-solid fa-plus me-1"></i>Tạo Nhóm Mới
+            <div class="d-flex align-items-center gap-2">
+              <button type="button" class="btn btn-sm btn-outline-teal fw-600" onclick="exportGroupsCsv()" title="Xuất danh sách nhóm dịch vụ ra file CSV">
+                <i class="fa-solid fa-file-csv me-1"></i>Xuất CSV
               </button>
-            <?php endif; ?>
+              <?php if ($adminRole === 'admin'): ?>
+                <button class="btn btn-sm btn-primary fw-600" style="background-color:var(--teal-primary);border-color:var(--teal-primary)" data-bs-toggle="modal" data-bs-target="#modalAddGroup">
+                  <i class="fa-solid fa-plus me-1"></i>Tạo Nhóm Mới
+                </button>
+              <?php endif; ?>
+            </div>
+          </div>
+
+          <!-- Bộ lọc tìm kiếm nhóm dịch vụ -->
+          <div class="row g-2 align-items-center mb-3">
+            <div class="col-md-9">
+              <div class="input-group input-group-sm">
+                <span class="input-group-text"><i class="fa-solid fa-magnifying-glass"></i></span>
+                <input type="text" id="grpSearchInput" class="form-control" placeholder="Tìm theo tên phân nhóm hoặc mô tả..." oninput="filterGroupsTable()" />
+              </div>
+            </div>
+            <div class="col-md-3 d-flex align-items-center gap-2">
+              <button type="button" class="btn btn-sm btn-outline-secondary flex-grow-1" onclick="resetGroupFilters()" title="Đặt lại bộ lọc">
+                <i class="fa-solid fa-rotate-left"></i>
+              </button>
+              <span class="badge bg-light text-secondary border text-nowrap" id="grpVisibleCount"><?= count($groups) ?>/<?= count($groups) ?></span>
+            </div>
           </div>
 
           <div class="table-responsive admin-table border">
-            <table class="table align-middle mb-0">
+            <table class="table align-middle mb-0" id="groupsTable">
               <thead>
                 <tr>
                   <th style="width: 50px;">ID</th><th>Tên Phân Nhóm</th><th>Mô Tả</th><th>Số Dịch Vụ</th><th>Thứ Tự</th><th class="text-end">Thao Tác</th>
@@ -2410,7 +2409,9 @@ $aiSettings = loadAiSettings();
               </thead>
               <tbody>
                 <?php foreach ($groups as $g): $grpSvcCount = count(array_filter($services, static fn($s) => (int)$s['group_id'] === (int)$g['id'])); ?>
-                  <tr>
+                  <tr class="group-row"
+                      data-group-id="<?= (int)$g['id'] ?>"
+                      data-search="<?= htmlspecialchars(mb_strtolower(($g['name'] ?? '') . ' ' . ($g['description'] ?? ''))) ?>">
                     <td><code>#<?= $g['id'] ?></code></td>
                     <td class="fw-700"><?= htmlspecialchars($g['name']) ?></td>
                     <td class="text-muted small"><?= htmlspecialchars($g['description'] ?? '') ?></td>
@@ -2906,9 +2907,17 @@ $aiSettings = loadAiSettings();
           <!-- Bảng 2: Lịch sử thay đổi trạng thái dịch vụ -->
           <div class="col-lg-5">
             <div class="utc-card p-4 h-100">
-              <h6 class="fw-800 mb-3" style="color:var(--teal-primary)"><i class="fa-solid fa-timeline me-2"></i>Lịch Sử Thay Đổi Trạng Thái Dịch Vụ</h6>
+              <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+                <h6 class="fw-800 mb-0" style="color:var(--teal-primary)"><i class="fa-solid fa-timeline me-2"></i>Lịch Sử Thay Đổi Trạng Thái Dịch Vụ</h6>
+                <div class="d-flex align-items-center gap-2">
+                  <input type="text" id="statusHistSearchInput" class="form-control form-control-sm" style="width: 150px;" placeholder="Lọc lịch sử..." oninput="filterStatusHistoryTable()" />
+                  <button type="button" class="btn btn-sm btn-outline-teal text-nowrap" onclick="exportStatusHistoryCsv()" title="Xuất file CSV lịch sử trạng thái dịch vụ">
+                    <i class="fa-solid fa-file-csv me-1"></i>Xuất CSV
+                  </button>
+                </div>
+              </div>
               <div class="table-responsive admin-table border" style="max-height: 480px; overflow-y: auto;">
-                <table class="table align-middle mb-0 small">
+                <table class="table align-middle mb-0 small" id="statusHistoryTable">
                   <thead>
                     <tr><th>Thời Gian</th><th>Dịch Vụ</th><th>Chuyển Đổi</th><th>Lý Do / Người Đổi</th></tr>
                   </thead>
@@ -2916,7 +2925,9 @@ $aiSettings = loadAiSettings();
                     <?php if (empty($statusHistory)): ?>
                       <tr><td colspan="4" class="text-center py-4 text-muted">Chưa có thay đổi nào.</td></tr>
                     <?php else: foreach ($statusHistory as $sh): ?>
-                      <tr>
+                      <tr class="status-history-row"
+                          data-history-id="<?= (int)$sh['id'] ?>"
+                          data-search="<?= htmlspecialchars(mb_strtolower(($sh['service_name'] ?? '') . ' ' . ($sh['old_status'] ?? '') . ' ' . ($sh['new_status'] ?? '') . ' ' . ($sh['reason'] ?? '') . ' ' . ($sh['changer_name'] ?? ''))) ?>">
                         <td class="text-muted"><?= date('d/m H:i', strtotime($sh['created_at'])) ?></td>
                         <td><strong><?= htmlspecialchars($sh['service_name'] ?? "#{$sh['service_id']}") ?></strong></td>
                         <td>
@@ -3306,6 +3317,9 @@ $aiSettings = loadAiSettings();
               </p>
             </div>
             <div class="d-flex align-items-center gap-2">
+              <button type="button" class="btn btn-sm btn-outline-teal fw-600" onclick="exportFifoReportsCsv()" title="Xuất danh sách hàng đợi FIFO đang hiển thị ra file CSV">
+                <i class="fa-solid fa-file-csv me-1"></i>Xuất CSV
+              </button>
               <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-3 py-1-5 rounded-pill fw-700">
                 <i class="fa-solid fa-clock me-1"></i><?= $pendingFifoCount ?> sự cố chờ xử lý
               </span>
@@ -3377,7 +3391,8 @@ $aiSettings = loadAiSettings();
                       $waitText = $diffMins < 60 ? "{$diffMins} phút trước" : (int) floor($diffMins / 60) . 'h ' . ($diffMins % 60) . 'm trước';
                       $dateStr = date('Y-m-d', $createdTs);
                   ?>
-                    <tr class="fifo-row <?= $isTopPriority ? 'table-warning' : '' ?>" 
+                    <tr class="fifo-row <?= $isTopPriority ? 'table-warning' : '' ?>"
+                        data-report-id="<?= (int)$rep['id'] ?>"
                         data-status="<?= htmlspecialchars($rep['status']) ?>"
                         data-date="<?= $dateStr ?>"
                         data-search="<?= htmlspecialchars(strtolower(($rep['student_code'] ?? '') . ' ' . $rep['reporter_name'] . ' ' . $rep['service_name'] . ' ' . $rep['title'] . ' ' . ($rep['location'] ?? ''))) ?>">
@@ -4122,8 +4137,66 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
     </div>
   </div>
 
+  <!-- Modal Hồ Sơ Cá Nhân & Tự Đổi Mật Khẩu -->
+  <div class="modal fade" id="modalAdminProfile" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content utc-modal">
+        <div class="modal-header">
+          <h5 class="modal-title fw-700" style="color:var(--teal-primary)">
+            <i class="fa-solid fa-user-gear me-2"></i>Tài Khoản Cá Nhân (<?= htmlspecialchars($currentAdminUser['username'] ?: $adminName) ?>)
+          </h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <form method="POST" action="index.php" class="mb-4 pb-3 border-bottom">
+            <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>" />
+            <input type="hidden" name="action" value="update_own_profile" />
+            <h6 class="fw-700 small text-uppercase text-muted mb-2">Thông tin cá nhân</h6>
+            <div class="mb-2">
+              <label class="form-label small fw-600">Họ và tên <span class="text-danger">*</span></label>
+              <input type="text" name="full_name" class="form-control form-control-sm" value="<?= htmlspecialchars($currentAdminUser['full_name'] ?? $adminName) ?>" required />
+            </div>
+            <div class="mb-3">
+              <label class="form-label small fw-600">Email liên hệ <span class="text-danger">*</span></label>
+              <input type="email" name="email" class="form-control form-control-sm" value="<?= htmlspecialchars($currentAdminUser['email'] ?? '') ?>" required />
+            </div>
+            <button type="submit" class="btn btn-sm btn-primary" style="background-color:var(--teal-primary);border-color:var(--teal-primary)">
+              <i class="fa-solid fa-floppy-disk me-1"></i>Lưu Hồ Sơ
+            </button>
+          </form>
+
+          <form method="POST" action="index.php">
+            <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>" />
+            <input type="hidden" name="action" value="change_own_password" />
+            <h6 class="fw-700 small text-uppercase text-muted mb-2">Đổi mật khẩu đăng nhập</h6>
+            <div class="mb-2">
+              <label class="form-label small fw-600">Mật khẩu hiện tại <span class="text-danger">*</span></label>
+              <input type="password" name="current_password" class="form-control form-control-sm" required />
+            </div>
+            <div class="mb-2">
+              <label class="form-label small fw-600">Mật khẩu mới (tối thiểu 6 ký tự) <span class="text-danger">*</span></label>
+              <input type="password" name="new_password" class="form-control form-control-sm" minlength="6" required />
+            </div>
+            <div class="mb-3">
+              <label class="form-label small fw-600">Xác nhận mật khẩu mới <span class="text-danger">*</span></label>
+              <input type="password" name="confirm_password" class="form-control form-control-sm" minlength="6" required />
+            </div>
+            <button type="submit" class="btn btn-sm btn-danger">
+              <i class="fa-solid fa-key me-1"></i>Đổi Mật Khẩu
+            </button>
+          </form>
+        </div>
+        <div class="modal-footer border-0">
+          <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Đóng</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Bootstrap 5 Bundle JS -->
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <!-- Admin UI & Filter Helpers -->
+  <script src="../assets/js/admin.js?v=1.0"></script>
   <!-- Chart.js Config & Modal Helpers -->
   <script>
   function generateRandomPassword() {
@@ -4434,242 +4507,6 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
       });
   }
 
-  // ── Navigation & Deep-Link Hash Tabs ─────────────────────────
-  function switchAdminTab(targetSelector) {
-    const aliasMap = {
-      '#services': '#tab-services',
-      '#tab-logs': '#tab-audit'
-    };
-    const resolved = aliasMap[targetSelector] || targetSelector;
-    const triggerBtn = document.querySelector(`#adminTabs button[data-bs-target="${resolved}"]`);
-    if (triggerBtn && window.bootstrap && bootstrap.Tab) {
-      bootstrap.Tab.getOrCreateInstance(triggerBtn).show();
-      if (history.replaceState) {
-        history.replaceState(null, '', resolved);
-      }
-      triggerBtn.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    }
-  }
-
-  function initAdminTabHashNavigation() {
-    document.querySelectorAll('#adminTabs button[data-bs-toggle="pill"]').forEach(btn => {
-      btn.addEventListener('shown.bs.tab', (e) => {
-        const target = e.target.getAttribute('data-bs-target');
-        if (target && history.replaceState) {
-          history.replaceState(null, '', target);
-        }
-      });
-    });
-
-    if (window.location.hash) {
-      switchAdminTab(window.location.hash);
-    }
-  }
-
-  // ── Filter Helpers (Services, Users, Audit Logs) ─────────────
-  function filterServicesTable() {
-    const searchVal = (document.getElementById('svcSearchInput')?.value || '').trim().toLowerCase();
-    const groupVal = document.getElementById('svcGroupFilter')?.value || 'all';
-    const statusVal = document.getElementById('svcStatusFilter')?.value || 'all';
-
-    document.querySelectorAll('#servicesTable tbody tr.service-row').forEach(r => {
-      const rGroup = r.getAttribute('data-group') || '';
-      const rStatus = r.getAttribute('data-status') || '';
-      const rSearch = r.getAttribute('data-search') || '';
-
-      let show = true;
-      if (groupVal !== 'all' && rGroup !== groupVal) show = false;
-      if (statusVal !== 'all' && rStatus !== statusVal) show = false;
-      if (searchVal && !rSearch.includes(searchVal)) show = false;
-
-      r.style.display = show ? '' : 'none';
-    });
-  }
-
-  function resetServiceFilters() {
-    const q = document.getElementById('svcSearchInput');
-    const g = document.getElementById('svcGroupFilter');
-    const s = document.getElementById('svcStatusFilter');
-    if (q) q.value = '';
-    if (g) g.value = 'all';
-    if (s) s.value = 'all';
-    filterServicesTable();
-  }
-
-  function filterIncidentsTable() {
-    const searchVal = (document.getElementById('incSearchInput')?.value || '').trim().toLowerCase();
-    const severityVal = document.getElementById('incSeverityFilter')?.value || 'all';
-    const statusVal = document.getElementById('incStatusFilter')?.value || 'all';
-    const rows = document.querySelectorAll('#incidentsTable tbody tr.incident-row');
-    let visible = 0;
-
-    rows.forEach(r => {
-      const rSeverity = r.getAttribute('data-severity') || '';
-      const rStatus = r.getAttribute('data-status') || '';
-      const rSearch = r.getAttribute('data-search') || '';
-
-      const show = (severityVal === 'all' || rSeverity === severityVal)
-        && (statusVal === 'all' || rStatus === statusVal)
-        && (!searchVal || rSearch.includes(searchVal));
-
-      r.style.display = show ? '' : 'none';
-      if (show) visible++;
-    });
-
-    const badge = document.getElementById('incVisibleCount');
-    if (badge) badge.textContent = `${visible}/${rows.length}`;
-  }
-
-  function resetIncidentFilters() {
-    const q = document.getElementById('incSearchInput');
-    const sev = document.getElementById('incSeverityFilter');
-    const st = document.getElementById('incStatusFilter');
-    if (q) q.value = '';
-    if (sev) sev.value = 'all';
-    if (st) st.value = 'all';
-    filterIncidentsTable();
-  }
-
-  function filterMaintenancesTable() {
-    const searchVal = (document.getElementById('maintSearchInput')?.value || '').trim().toLowerCase();
-    const statusVal = document.getElementById('maintStatusFilter')?.value || 'all';
-    const rows = document.querySelectorAll('#maintenancesTable tbody tr.maintenance-row');
-    let visible = 0;
-
-    rows.forEach(r => {
-      const rStatus = r.getAttribute('data-status') || '';
-      const rSearch = r.getAttribute('data-search') || '';
-      const show = (statusVal === 'all' || rStatus === statusVal)
-        && (!searchVal || rSearch.includes(searchVal));
-
-      r.style.display = show ? '' : 'none';
-      if (show) visible++;
-    });
-
-    const badge = document.getElementById('maintVisibleCount');
-    if (badge) badge.textContent = `${visible}/${rows.length}`;
-  }
-
-  function resetMaintenanceFilters() {
-    const q = document.getElementById('maintSearchInput');
-    const st = document.getElementById('maintStatusFilter');
-    if (q) q.value = '';
-    if (st) st.value = 'all';
-    filterMaintenancesTable();
-  }
-
-  function filterUsersTable() {
-    const searchVal = (document.getElementById('userSearchInput')?.value || '').trim().toLowerCase();
-    const roleVal = document.getElementById('userRoleFilter')?.value || 'all';
-
-    document.querySelectorAll('#usersTable tbody tr.user-row').forEach(r => {
-      const rRole = r.getAttribute('data-role') || '';
-      const rSearch = r.getAttribute('data-search') || '';
-
-      let show = true;
-      if (roleVal !== 'all' && rRole !== roleVal) show = false;
-      if (searchVal && !rSearch.includes(searchVal)) show = false;
-
-      r.style.display = show ? '' : 'none';
-    });
-  }
-
-  function resetUserFilters() {
-    const q = document.getElementById('userSearchInput');
-    const r = document.getElementById('userRoleFilter');
-    if (q) q.value = '';
-    if (r) r.value = 'all';
-    filterUsersTable();
-  }
-
-  function downloadCsvFile(filename, headers, rows) {
-    const escapeCell = (val) => '"' + String(val ?? '').replace(/"/g, '""') + '"';
-    let csvContent = '\uFEFF';
-    csvContent += headers.map(escapeCell).join(',') + '\n';
-    rows.forEach(row => {
-      csvContent += row.map(escapeCell).join(',') + '\n';
-    });
-
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.setAttribute('href', url);
-    link.setAttribute('download', filename);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-  }
-
-  window.__auditCurrentPage = 1;
-
-  function getFilteredAuditRows() {
-    const searchVal = (document.getElementById('auditSearchInput')?.value || '').trim().toLowerCase();
-    const actionVal = document.getElementById('auditActionFilter')?.value || 'all';
-    const dateVal = document.getElementById('auditDateFilter')?.value || '';
-
-    return Array.from(document.querySelectorAll('#auditLogsTable tbody tr.audit-row')).filter(r => {
-      const rAction = r.getAttribute('data-action') || '';
-      const rDate = r.getAttribute('data-date') || '';
-      const rSearch = r.getAttribute('data-search') || '';
-
-      return (actionVal === 'all' || rAction === actionVal)
-        && (!dateVal || rDate === dateVal)
-        && (!searchVal || rSearch.includes(searchVal));
-    });
-  }
-
-  function filterAuditTable(resetPage = false) {
-    if (resetPage) window.__auditCurrentPage = 1;
-    const allRows = Array.from(document.querySelectorAll('#auditLogsTable tbody tr.audit-row'));
-    const matched = getFilteredAuditRows();
-    const pageSizeRaw = document.getElementById('auditPageSize')?.value || '20';
-    const pageSize = pageSizeRaw === 'all' ? Math.max(1, matched.length) : Math.max(1, parseInt(pageSizeRaw, 10) || 20);
-    const totalPages = Math.max(1, Math.ceil(matched.length / pageSize));
-    window.__auditCurrentPage = Math.min(Math.max(1, window.__auditCurrentPage), totalPages);
-
-    const startIdx = (window.__auditCurrentPage - 1) * pageSize;
-    const endIdx = startIdx + pageSize;
-    const visibleSet = new Set(matched.slice(startIdx, endIdx));
-
-    allRows.forEach(r => {
-      r.style.display = visibleSet.has(r) ? '' : 'none';
-    });
-
-    const info = document.getElementById('auditPaginationInfo');
-    if (info) {
-      if (matched.length === 0) {
-        info.textContent = 'Không có nhật ký phù hợp';
-      } else {
-        const shownFrom = startIdx + 1;
-        const shownTo = Math.min(endIdx, matched.length);
-        info.textContent = `Hiển thị ${shownFrom}–${shownTo} / ${matched.length} nhật ký (Trang ${window.__auditCurrentPage}/${totalPages})`;
-      }
-    }
-
-    const prevBtn = document.getElementById('btnAuditPrev');
-    const nextBtn = document.getElementById('btnAuditNext');
-    if (prevBtn) prevBtn.disabled = window.__auditCurrentPage <= 1;
-    if (nextBtn) nextBtn.disabled = window.__auditCurrentPage >= totalPages;
-  }
-
-  function changeAuditPage(delta) {
-    window.__auditCurrentPage = (window.__auditCurrentPage || 1) + delta;
-    filterAuditTable(false);
-  }
-
-  function resetAuditFilters() {
-    const q = document.getElementById('auditSearchInput');
-    const a = document.getElementById('auditActionFilter');
-    const d = document.getElementById('auditDateFilter');
-    const ps = document.getElementById('auditPageSize');
-    if (q) q.value = '';
-    if (a) a.value = 'all';
-    if (d) d.value = '';
-    if (ps) ps.value = '20';
-    filterAuditTable(true);
-  }
-
   function exportAuditLogsCsv() {
     const logsData = <?= json_encode($activityLogs, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
     const matchedIds = new Set(getFilteredAuditRows().map(r => parseInt(r.getAttribute('data-log-id') || '0', 10)));
@@ -4691,40 +4528,6 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
       ['ID', 'Thời Gian', 'Người Thực Hiện', 'Hành Động', 'Đối Tượng', 'Mã Đối Tượng', 'Chi Tiết', 'IP'],
       rowsToExport
     );
-  }
-
-  function filterSubscribersTable() {
-    const searchVal = (document.getElementById('subSearchInput')?.value || '').trim().toLowerCase();
-    const typeVal = document.getElementById('subTypeFilter')?.value || 'all';
-    const statusVal = document.getElementById('subStatusFilter')?.value || 'all';
-    const rows = document.querySelectorAll('#subscribersTable tbody tr.subscriber-row');
-    let visible = 0;
-
-    rows.forEach(r => {
-      const rType = r.getAttribute('data-type') || '';
-      const rVerified = r.getAttribute('data-verified') || '';
-      const rSearch = r.getAttribute('data-search') || '';
-
-      const show = (typeVal === 'all' || rType === typeVal)
-        && (statusVal === 'all' || rVerified === statusVal)
-        && (!searchVal || rSearch.includes(searchVal));
-
-      r.style.display = show ? '' : 'none';
-      if (show) visible++;
-    });
-
-    const badge = document.getElementById('subVisibleCount');
-    if (badge) badge.textContent = `${visible}/${rows.length}`;
-  }
-
-  function resetSubscriberFilters() {
-    const q = document.getElementById('subSearchInput');
-    const t = document.getElementById('subTypeFilter');
-    const s = document.getElementById('subStatusFilter');
-    if (q) q.value = '';
-    if (t) t.value = 'all';
-    if (s) s.value = 'all';
-    filterSubscribersTable();
   }
 
   function exportSubscribersCsv() {
@@ -4804,31 +4607,90 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
     );
   }
 
-  function promoteFifoToIncident(title, fifoSeverity, serviceId, description, reporterName, location) {
-    const modalEl = document.getElementById('modalAddIncident');
-    if (!modalEl) return;
+  function exportFifoReportsCsv() {
+    const fifoData = <?= json_encode($fifoIncidents, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
+    const visibleIds = new Set(
+      Array.from(document.querySelectorAll('#fifoTable tbody tr.fifo-row'))
+        .filter(r => r.style.display !== 'none')
+        .map(r => parseInt(r.getAttribute('data-report-id') || '0', 10))
+    );
+    const rowsToExport = fifoData
+      .filter(item => visibleIds.has(parseInt(item.id || '0', 10)))
+      .map(item => [
+        item.id || '',
+        item.reporter_name || '',
+        item.student_code || '',
+        item.reporter_email || '',
+        item.service_name || 'Hệ thống chung',
+        item.location || '',
+        item.title || '',
+        item.severity || '',
+        item.status || '',
+        item.admin_note || '',
+        item.created_at || ''
+      ]);
 
-    const titleInp = modalEl.querySelector('input[name="title"]');
-    const sevSel = modalEl.querySelector('select[name="severity"]');
-    const svcSel = modalEl.querySelector('select[name="service_ids[]"]');
-    const msgTxt = modalEl.querySelector('textarea[name="message"]');
+    downloadCsvFile(
+      'Hang_Doi_Su_Co_FIFO_UTH_STATUS_' + new Date().toISOString().slice(0, 10) + '.csv',
+      ['ID', 'Người Báo', 'Mã SV', 'Email', 'Dịch Vụ', 'Vị Trí', 'Tiêu Đề', 'Mức Độ', 'Trạng Thái', 'Ghi Chú IT', 'Thời Gian Gửi'],
+      rowsToExport
+    );
+  }
 
-    if (titleInp) titleInp.value = title || '';
-    if (sevSel) {
-      const sevMap = { low: 'minor', medium: 'minor', high: 'major', critical: 'critical' };
-      sevSel.value = sevMap[fifoSeverity] || 'major';
-    }
-    if (svcSel) {
-      Array.from(svcSel.options).forEach(opt => {
-        opt.selected = (serviceId > 0 && parseInt(opt.value, 10) === serviceId);
-      });
-    }
-    if (msgTxt) {
-      const meta = [reporterName ? `Người báo: ${reporterName}` : '', location ? `Vị trí: ${location}` : ''].filter(Boolean).join(' | ');
-      msgTxt.value = (description || '') + (meta ? `\n(${meta})` : '');
-    }
+  function exportGroupsCsv() {
+    const groupsData = <?= json_encode($groups, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
+    const servicesData = <?= json_encode($services, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
+    const svcCounts = {};
+    servicesData.forEach(s => {
+      const gid = parseInt(s.group_id || '0', 10);
+      svcCounts[gid] = (svcCounts[gid] || 0) + 1;
+    });
+    const visibleIds = new Set(
+      Array.from(document.querySelectorAll('#groupsTable tbody tr.group-row'))
+        .filter(r => r.style.display !== 'none')
+        .map(r => parseInt(r.getAttribute('data-group-id') || '0', 10))
+    );
+    const rowsToExport = groupsData
+      .filter(g => visibleIds.has(parseInt(g.id || '0', 10)))
+      .map(g => [
+        g.id || '',
+        g.name || '',
+        g.description || '',
+        svcCounts[parseInt(g.id || '0', 10)] || 0,
+        g.sort_order ?? 0
+      ]);
 
-    bootstrap.Modal.getOrCreateInstance(modalEl).show();
+    downloadCsvFile(
+      'Nhom_Dich_Vu_UTH_STATUS_' + new Date().toISOString().slice(0, 10) + '.csv',
+      ['ID', 'Tên Phân Nhóm', 'Mô Tả', 'Số Dịch Vụ', 'Thứ Tự'],
+      rowsToExport
+    );
+  }
+
+  function exportStatusHistoryCsv() {
+    const histData = <?= json_encode($statusHistory, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
+    const visibleIds = new Set(
+      Array.from(document.querySelectorAll('#statusHistoryTable tbody tr.status-history-row'))
+        .filter(r => r.style.display !== 'none')
+        .map(r => parseInt(r.getAttribute('data-history-id') || '0', 10))
+    );
+    const rowsToExport = histData
+      .filter(sh => visibleIds.has(parseInt(sh.id || '0', 10)))
+      .map(sh => [
+        sh.id || '',
+        sh.created_at || '',
+        sh.service_name || `#${sh.service_id}`,
+        sh.old_status || '',
+        sh.new_status || '',
+        sh.reason || '',
+        sh.changer_name || 'System'
+      ]);
+
+    downloadCsvFile(
+      'Lich_Su_Trang_Thai_Dich_Vu_UTH_STATUS_' + new Date().toISOString().slice(0, 10) + '.csv',
+      ['ID', 'Thời Gian', 'Dịch Vụ', 'Trạng Thái Cũ', 'Trạng Thái Mới', 'Lý Do', 'Người Đổi'],
+      rowsToExport
+    );
   }
 
   // ── Theme Switcher in Admin Panel ─────────────────────────────

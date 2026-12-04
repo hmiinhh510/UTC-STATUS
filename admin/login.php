@@ -1,6 +1,6 @@
 <?php
 /**
- * UTC STATUS - Cổng Xác Thực Quản Trị & Người Dùng Hệ Thống
+ * UTH STATUS - Cổng Xác Thực Quản Trị & Người Dùng Hệ Thống
  * File: admin/login.php
  *
  * Tính năng đầy đủ:

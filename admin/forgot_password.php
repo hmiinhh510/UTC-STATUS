@@ -1,6 +1,6 @@
 <?php
 /**
- * UTC STATUS - Trang Khôi Phục Mật Khẩu Quản Trị
+ * UTH STATUS - Trang Khôi Phục Mật Khẩu Quản Trị
  * File: admin/forgot_password.php
  */
 

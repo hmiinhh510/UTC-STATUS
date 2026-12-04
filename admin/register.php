@@ -1,6 +1,6 @@
 <?php
 /**
- * UTC STATUS - Trang Đăng Ký Tài Khoản Biên Tập Viên
+ * UTH STATUS - Trang Đăng Ký Tài Khoản Biên Tập Viên
  * File: admin/register.php
  */
 

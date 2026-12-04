@@ -1095,6 +1095,16 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 $preferOffline = !empty($_POST['prefer_smart_offline']);
                 $soundEnabled = !empty($_POST['sound_enabled']);
 
+                $allowedModels = ['gemini-1.5-flash', 'gemini-2.0-flash-exp', 'gemini-1.5-pro'];
+                if (!in_array($model, $allowedModels, true)) {
+                    setFlash('danger', 'Mô hình AI không hợp lệ. Vui lòng chọn một trong các mô hình được hỗ trợ.');
+                    break;
+                }
+                if ($apiKey !== '' && preg_match('/\s/', $apiKey)) {
+                    setFlash('danger', 'Google Gemini API Key không được chứa khoảng trắng.');
+                    break;
+                }
+
                 saveAiSettings([
                     'gemini_api_key'       => $apiKey,
                     'gemini_model'         => $model,

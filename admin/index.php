@@ -1784,8 +1784,8 @@ $aiSettings = loadAiSettings();
         </button>
       </li>
       <li class="nav-item">
-        <button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-incidents">
-          <i class="fa-solid fa-triangle-exclamation me-1"></i>Sự cố Hệ thống
+        <button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-incidents" title="Sự cố chính thức công bố trên trang trạng thái toàn trường">
+          <i class="fa-solid fa-triangle-exclamation me-1"></i>Sự cố Công bố
           <?php if ($activeIncidentsCount > 0): ?>
             <span class="badge bg-danger rounded-pill ms-1"><?= $activeIncidentsCount ?></span>
           <?php endif; ?>
@@ -1800,8 +1800,8 @@ $aiSettings = loadAiSettings();
         </button>
       </li>
       <li class="nav-item">
-        <button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-fifo-incidents">
-          <i class="fa-solid fa-list-ol me-1"></i>Hàng Đợi Sự Cố (FIFO)
+        <button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-fifo-incidents" title="Báo cáo lỗi do sinh viên/giảng viên gửi lên chờ IT duyệt">
+          <i class="fa-solid fa-list-ol me-1"></i>Báo cáo SV (FIFO)
           <?php if ($pendingFifoCount > 0): ?>
             <span class="badge bg-danger rounded-pill ms-1" title="Có <?= $pendingFifoCount ?> sự cố đang chờ xử lý"><?= $pendingFifoCount ?></span>
           <?php endif; ?>
@@ -1875,7 +1875,7 @@ $aiSettings = loadAiSettings();
                 <?php endforeach; ?>
               </select>
             </div>
-            <div class="col-md-3">
+            <div class="col-md-2">
               <select id="svcStatusFilter" class="form-select form-select-sm" onchange="filterServicesTable()">
                 <option value="all">-- Tất cả trạng thái --</option>
                 <option value="operational">🟢 Hoạt động tốt</option>
@@ -1885,10 +1885,11 @@ $aiSettings = loadAiSettings();
                 <option value="maintenance">🔵 Đang bảo trì</option>
               </select>
             </div>
-            <div class="col-md-1">
-              <button type="button" class="btn btn-sm btn-outline-secondary w-100" onclick="resetServiceFilters()" title="Đặt lại bộ lọc">
+            <div class="col-md-2 d-flex align-items-center gap-2">
+              <button type="button" class="btn btn-sm btn-outline-secondary flex-grow-1" onclick="resetServiceFilters()" title="Đặt lại bộ lọc">
                 <i class="fa-solid fa-rotate-left"></i>
               </button>
+              <span class="badge bg-light text-secondary border text-nowrap" id="svcVisibleCount"><?= count($services) ?>/<?= count($services) ?></span>
             </div>
           </div>
 
@@ -4640,8 +4641,10 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
     const searchVal = (document.getElementById('svcSearchInput')?.value || '').trim().toLowerCase();
     const groupVal = document.getElementById('svcGroupFilter')?.value || 'all';
     const statusVal = document.getElementById('svcStatusFilter')?.value || 'all';
+    const rows = document.querySelectorAll('#servicesTable tbody tr.service-row');
+    let visible = 0;
 
-    document.querySelectorAll('#servicesTable tbody tr.service-row').forEach(r => {
+    rows.forEach(r => {
       const rGroup = r.getAttribute('data-group') || '';
       const rStatus = r.getAttribute('data-status') || '';
       const rSearch = r.getAttribute('data-search') || '';
@@ -4652,7 +4655,11 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
       if (searchVal && !rSearch.includes(searchVal)) show = false;
 
       r.style.display = show ? '' : 'none';
+      if (show) visible++;
     });
+
+    const badge = document.getElementById('svcVisibleCount');
+    if (badge) badge.textContent = `${visible}/${rows.length}`;
   }
 
   function resetServiceFilters() {

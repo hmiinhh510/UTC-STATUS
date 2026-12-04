@@ -819,7 +819,7 @@ try {
           <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
         </div>
         <form id="formUserReport">
-          <div class="modal-body p-4">
+          <div class="modal-body p-4" id="repFields">
             <div class="alert alert-info py-2 small mb-3">
               <i class="fa-solid fa-circle-info me-1"></i>
               Nếu bạn phát hiện sự cố gián đoạn dịch vụ, hãy gửi thông tin mô tả bên dưới. Đội ngũ IT Trung tâm CNTT sẽ
@@ -884,8 +884,8 @@ try {
                 required></textarea>
             </div>
 
-            <div id="repFeedback"></div>
           </div>
+          <div id="repFeedback" class="px-4" role="status" aria-atomic="true"></div>
           <div class="modal-footer border-0">
             <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Đóng</button>
             <button type="submit" id="btnSubmitReport" class="btn btn-warning fw-600 text-dark">
@@ -1063,8 +1063,8 @@ try {
 
   <!-- Bootstrap 5 Bundle JS -->
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-  <!-- Application JS (v3.6 cache-buster) -->
-  <script src="assets/js/app.js?v=3.6"></script>
+  <!-- Application JS -->
+  <script src="assets/js/app.js?v=3.7"></script>
   <!-- AI Assistant Chatbot JS -->
   <script src="assets/js/ai_chat.js?v=1.0"></script>
 </body>

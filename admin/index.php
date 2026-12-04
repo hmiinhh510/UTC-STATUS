@@ -2480,15 +2480,36 @@ $aiSettings = loadAiSettings();
               <h5 class="fw-800 mb-0" style="color:var(--teal-primary)">Quản Lý Nhóm Dịch Vụ</h5>
               <p class="text-muted small mb-0">Phân loại các danh mục dịch vụ trong trường.</p>
             </div>
-            <?php if ($adminRole === 'admin'): ?>
-              <button class="btn btn-sm btn-primary fw-600" style="background-color:var(--teal-primary);border-color:var(--teal-primary)" data-bs-toggle="modal" data-bs-target="#modalAddGroup">
-                <i class="fa-solid fa-plus me-1"></i>Tạo Nhóm Mới
+            <div class="d-flex align-items-center gap-2">
+              <button type="button" class="btn btn-sm btn-outline-teal fw-600" onclick="exportGroupsCsv()" title="Xuất danh sách nhóm dịch vụ ra file CSV">
+                <i class="fa-solid fa-file-csv me-1"></i>Xuất CSV
               </button>
-            <?php endif; ?>
+              <?php if ($adminRole === 'admin'): ?>
+                <button class="btn btn-sm btn-primary fw-600" style="background-color:var(--teal-primary);border-color:var(--teal-primary)" data-bs-toggle="modal" data-bs-target="#modalAddGroup">
+                  <i class="fa-solid fa-plus me-1"></i>Tạo Nhóm Mới
+                </button>
+              <?php endif; ?>
+            </div>
+          </div>
+
+          <!-- Bộ lọc tìm kiếm nhóm dịch vụ -->
+          <div class="row g-2 align-items-center mb-3">
+            <div class="col-md-9">
+              <div class="input-group input-group-sm">
+                <span class="input-group-text"><i class="fa-solid fa-magnifying-glass"></i></span>
+                <input type="text" id="grpSearchInput" class="form-control" placeholder="Tìm theo tên phân nhóm hoặc mô tả..." oninput="filterGroupsTable()" />
+              </div>
+            </div>
+            <div class="col-md-3 d-flex align-items-center gap-2">
+              <button type="button" class="btn btn-sm btn-outline-secondary flex-grow-1" onclick="resetGroupFilters()" title="Đặt lại bộ lọc">
+                <i class="fa-solid fa-rotate-left"></i>
+              </button>
+              <span class="badge bg-light text-secondary border text-nowrap" id="grpVisibleCount"><?= count($groups) ?>/<?= count($groups) ?></span>
+            </div>
           </div>
 
           <div class="table-responsive admin-table border">
-            <table class="table align-middle mb-0">
+            <table class="table align-middle mb-0" id="groupsTable">
               <thead>
                 <tr>
                   <th style="width: 50px;">ID</th><th>Tên Phân Nhóm</th><th>Mô Tả</th><th>Số Dịch Vụ</th><th>Thứ Tự</th><th class="text-end">Thao Tác</th>
@@ -2496,7 +2517,9 @@ $aiSettings = loadAiSettings();
               </thead>
               <tbody>
                 <?php foreach ($groups as $g): $grpSvcCount = count(array_filter($services, static fn($s) => (int)$s['group_id'] === (int)$g['id'])); ?>
-                  <tr>
+                  <tr class="group-row"
+                      data-group-id="<?= (int)$g['id'] ?>"
+                      data-search="<?= htmlspecialchars(mb_strtolower(($g['name'] ?? '') . ' ' . ($g['description'] ?? ''))) ?>">
                     <td><code>#<?= $g['id'] ?></code></td>
                     <td class="fw-700"><?= htmlspecialchars($g['name']) ?></td>
                     <td class="text-muted small"><?= htmlspecialchars($g['description'] ?? '') ?></td>
@@ -4704,6 +4727,28 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
     filterMaintenancesTable();
   }
 
+  function filterGroupsTable() {
+    const searchVal = (document.getElementById('grpSearchInput')?.value || '').trim().toLowerCase();
+    const rows = document.querySelectorAll('#groupsTable tbody tr.group-row');
+    let visible = 0;
+
+    rows.forEach(r => {
+      const rSearch = r.getAttribute('data-search') || '';
+      const show = !searchVal || rSearch.includes(searchVal);
+      r.style.display = show ? '' : 'none';
+      if (show) visible++;
+    });
+
+    const badge = document.getElementById('grpVisibleCount');
+    if (badge) badge.textContent = `${visible}/${rows.length}`;
+  }
+
+  function resetGroupFilters() {
+    const q = document.getElementById('grpSearchInput');
+    if (q) q.value = '';
+    filterGroupsTable();
+  }
+
   function filterUsersTable() {
     const searchVal = (document.getElementById('userSearchInput')?.value || '').trim().toLowerCase();
     const roleVal = document.getElementById('userRoleFilter')?.value || 'all';
@@ -4976,6 +5021,36 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
     downloadCsvFile(
       'Hang_Doi_Su_Co_FIFO_UTH_STATUS_' + new Date().toISOString().slice(0, 10) + '.csv',
       ['ID', 'Người Báo', 'Mã SV', 'Email', 'Dịch Vụ', 'Vị Trí', 'Tiêu Đề', 'Mức Độ', 'Trạng Thái', 'Ghi Chú IT', 'Thời Gian Gửi'],
+      rowsToExport
+    );
+  }
+
+  function exportGroupsCsv() {
+    const groupsData = <?= json_encode($groups, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
+    const servicesData = <?= json_encode($services, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
+    const svcCounts = {};
+    servicesData.forEach(s => {
+      const gid = parseInt(s.group_id || '0', 10);
+      svcCounts[gid] = (svcCounts[gid] || 0) + 1;
+    });
+    const visibleIds = new Set(
+      Array.from(document.querySelectorAll('#groupsTable tbody tr.group-row'))
+        .filter(r => r.style.display !== 'none')
+        .map(r => parseInt(r.getAttribute('data-group-id') || '0', 10))
+    );
+    const rowsToExport = groupsData
+      .filter(g => visibleIds.has(parseInt(g.id || '0', 10)))
+      .map(g => [
+        g.id || '',
+        g.name || '',
+        g.description || '',
+        svcCounts[parseInt(g.id || '0', 10)] || 0,
+        g.sort_order ?? 0
+      ]);
+
+    downloadCsvFile(
+      'Nhom_Dich_Vu_UTH_STATUS_' + new Date().toISOString().slice(0, 10) + '.csv',
+      ['ID', 'Tên Phân Nhóm', 'Mô Tả', 'Số Dịch Vụ', 'Thứ Tự'],
       rowsToExport
     );
   }

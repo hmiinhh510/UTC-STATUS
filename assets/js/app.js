@@ -98,6 +98,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // User Incident Report Form Handler
   document.getElementById('formUserReport')?.addEventListener('submit', handleUserReportSubmit);
+  document.getElementById('modalUserReport')?.addEventListener('show.bs.modal', () => {
+    document.getElementById('repFields').hidden = false;
+    document.getElementById('btnSubmitReport').hidden = false;
+    document.getElementById('repFeedback').replaceChildren();
+  });
 
   // Theme Switcher
   initThemeSwitcher();
@@ -884,10 +889,6 @@ function openUserReportingModal() {
       systemData.services.map(s => `<option value="${s.id}">${escHtml(s.name)}</option>`).join('');
   }
 
-  // Clear feedback
-  const feedback = document.getElementById('repFeedback');
-  if (feedback) feedback.innerHTML = '';
-
   modals['modalUserReport'].show();
 }
 
@@ -904,6 +905,7 @@ async function handleUserReportSubmit(e) {
   const descEl        = document.getElementById('repDesc');
   const feedback      = document.getElementById('repFeedback');
   const btn           = document.getElementById('btnSubmitReport');
+  if (btn.disabled || btn.hidden) return;
 
   const payload = {
     reporter_name:  nameEl.value.trim(),
@@ -922,6 +924,7 @@ async function handleUserReportSubmit(e) {
   }
 
   btn.disabled = true;
+  feedback.replaceChildren();
   btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i>Đang gửi báo cáo…';
 
   try {
@@ -933,15 +936,21 @@ async function handleUserReportSubmit(e) {
     const json = await res.json();
 
     if (res.ok && json.success) {
+      const statusLabel = json.status === 'pending' ? 'Chờ xử lý' : json.status;
       feedback.innerHTML = `
-        <div class="alert alert-success py-3 small">
-          <div class="fw-700 fs-6 mb-1"><i class="fa-solid fa-circle-check me-2"></i>Báo Cáo Sự Cố Đã Được Tiếp Nhận!</div>
-          <div>${json.message}</div>
-          <div class="mt-2 text-muted">Mã số theo dõi ticket: <strong>#${json.report_id}</strong> &bull; Dịch vụ: <strong>${json.service_name}</strong></div>
+        <div class="alert alert-success mt-3 mb-0">
+          <p class="fw-700 mb-2"><i class="fa-solid fa-circle-check me-2" aria-hidden="true"></i>Đã tiếp nhận báo cáo sự cố</p>
+          <dl class="row small mb-0">
+            <dt class="col-sm-4">Mã báo cáo</dt><dd class="col-sm-8 fw-700">#${escHtml(json.report_id)}</dd>
+            <dt class="col-sm-4">Trạng thái</dt><dd class="col-sm-8">${escHtml(statusLabel)}</dd>
+            <dt class="col-sm-4">Dịch vụ</dt><dd class="col-sm-8 mb-0">${escHtml(json.service_name)}</dd>
+          </dl>
         </div>`;
       document.getElementById('formUserReport').reset();
+      document.getElementById('repFields').hidden = true;
+      btn.hidden = true;
     } else {
-      feedback.innerHTML = `<div class="alert alert-danger py-2 small">${json.error || 'Lỗi khi gửi báo cáo.'}</div>`;
+      feedback.innerHTML = `<div class="alert alert-danger py-2 small">${escHtml(json.error || 'Lỗi khi gửi báo cáo.')}</div>`;
     }
   } catch (err) {
     feedback.innerHTML = '<div class="alert alert-danger py-2 small">Không thể kết nối đến máy chủ.</div>';

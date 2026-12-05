@@ -22,6 +22,7 @@ class FifoIncidentQueueTest extends TestCase {
         ], $studentSession, 'POST');
 
         $this->assertTrue($resInvalid['is_json']);
+        $this->assertSame(422, $resInvalid['http_code']);
         $this->assertFalse($resInvalid['json']['success'] ?? true);
         $this->assertStringContainsString('Vui lòng điền đầy đủ', $resInvalid['json']['error'] ?? '');
 
@@ -39,8 +40,10 @@ class FifoIncidentQueueTest extends TestCase {
 
         $resValid = $this->callEndpoint('api/report_incident.php', [], $validData, $studentSession, 'POST');
         $this->assertTrue($resValid['is_json']);
+        $this->assertSame(201, $resValid['http_code']);
         $this->assertTrue($resValid['json']['success'] ?? false);
         $this->assertGreaterThanOrEqual(1, (int)($resValid['json']['report_id'] ?? 0));
+        $this->assertSame('pending', $resValid['json']['status'] ?? null);
     }
 
     public function testFifoQueueOrderingAndPriorityRanking(): void {

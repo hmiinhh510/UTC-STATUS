@@ -45,7 +45,7 @@ UTH-STATUS/
 ├── database/
 │   ├── schema.sql              # Cấu trúc CSDL hoàn chỉnh (Version 2.0)
 │   ├── update_v2.sql           # Script nâng cấp CSDL (Chạy nếu đã có CSDL cũ)
-│   └── seed_uth.php            # Chỉ bổ sung dữ liệu mẫu còn thiếu, không ghi đè trạng thái hiện có
+│   └── seed_uth.php            # Khởi tạo dữ liệu mẫu UTH
 ├── index.php                   # Giao diện người dùng theo dõi trạng thái hệ thống
 ├── verify.php                  # Trang kích hoạt xác minh Email đăng ký nhận thông báo
 ├── unsubscribe.php             # Trang hủy đăng ký nhận thông báo
@@ -85,7 +85,8 @@ UTH-STATUS/
   ```powershell
   & "C:\xampp\php\php.exe" "C:\xampp\htdocs\UTH-STATUS\database\seed_uth.php"
   ```
-- Seeder thường chỉ bổ sung bản ghi mẫu còn thiếu, không ghi đè trạng thái dịch vụ, sự cố, bảo trì hay số liệu uptime đã có. Tùy chọn `--force` sẽ xóa dữ liệu dịch vụ, sự cố, bảo trì, báo cáo, lịch sử trạng thái và uptime trước khi tạo lại dữ liệu mẫu; chỉ dùng trên database có thể khôi phục.
+- Lệnh cũ `php database/seed_utc.php` cũng chạy `seed_uth.php` và nhận cùng tùy chọn `--force`.
+- Khi chạy lại, seeder bổ sung dữ liệu còn thiếu và cập nhật một số trường của bản ghi mẫu, kể cả trạng thái sự cố và bảo trì. Trạng thái dịch vụ và các bản ghi uptime đã có được giữ lại. Tùy chọn `--force` sẽ xóa dữ liệu dịch vụ, sự cố, bảo trì, báo cáo, lịch sử trạng thái và uptime trước khi tạo lại dữ liệu mẫu; chỉ dùng trên database có thể khôi phục.
 
 ### Cấu hình database và URL
 - Mặc định XAMPP dùng `127.0.0.1:3306`, database `status_page_db`, user `root` không mật khẩu. Nên dùng tài khoản database riêng có quyền tối thiểu khi triển khai thật.

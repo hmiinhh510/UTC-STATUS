@@ -63,13 +63,13 @@ class SystemMetricsTest extends TestCase {
         // Tạo 1 dịch vụ mới đang gặp sự cố nghiêm trọng
         $this->pdo->exec(
             'INSERT INTO services (group_id, name, description, icon, status, sort_order, created_at, updated_at)
-             VALUES (1, "Svc New Outage", "Desc", "fa-bolt", "major_outage", 991, NOW(), NOW())'
+             VALUES (1, "Svc New Outage", "Desc", "fa-bolt", "major_outage", 241, NOW(), NOW())'
         );
 
         // Tạo 1 dịch vụ mới đang bảo trì
         $this->pdo->exec(
             'INSERT INTO services (group_id, name, description, icon, status, sort_order, created_at, updated_at)
-             VALUES (1, "Svc New Maint", "Desc", "fa-screwdriver", "maintenance", 992, NOW(), NOW())'
+             VALUES (1, "Svc New Maint", "Desc", "fa-screwdriver", "maintenance", 242, NOW(), NOW())'
         );
 
         $updated = getSystemMetrics($this->pdo);

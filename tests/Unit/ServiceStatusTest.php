@@ -12,7 +12,7 @@ class ServiceStatusTest extends TestCase {
         // 1. Tạo dịch vụ tạm thời trong transaction
         $stmt = $this->pdo->prepare(
             'INSERT INTO services (group_id, name, description, icon, status, sort_order, created_at, updated_at)
-             VALUES (1, "Dịch vụ Test Tạm thời", "Mô tả test", "fa-flask", "operational", 999, NOW(), NOW())'
+             VALUES (1, "Dịch vụ Test Tạm thời", "Mô tả test", "fa-flask", "operational", 249, NOW(), NOW())'
         );
         $stmt->execute();
         $testSvcId = (int) $this->pdo->lastInsertId();
@@ -54,7 +54,7 @@ class ServiceStatusTest extends TestCase {
         // Tạo dịch vụ test
         $stmt = $this->pdo->prepare(
             'INSERT INTO services (group_id, name, description, icon, status, sort_order, created_at, updated_at)
-             VALUES (1, "Dịch vụ Test Hierarchy", "Test", "fa-microchip", "operational", 998, NOW(), NOW())'
+             VALUES (1, "Dịch vụ Test Hierarchy", "Test", "fa-microchip", "operational", 248, NOW(), NOW())'
         );
         $stmt->execute();
         $svcId = (int) $this->pdo->lastInsertId();
@@ -87,7 +87,7 @@ class ServiceStatusTest extends TestCase {
     public function testReconcileServiceStatusMaintenance(): void {
         $stmt = $this->pdo->prepare(
             'INSERT INTO services (group_id, name, description, icon, status, sort_order, created_at, updated_at)
-             VALUES (1, "Dịch vụ Test Maint", "Test", "fa-wrench", "operational", 997, NOW(), NOW())'
+             VALUES (1, "Dịch vụ Test Maint", "Test", "fa-wrench", "operational", 247, NOW(), NOW())'
         );
         $stmt->execute();
         $svcId = (int) $this->pdo->lastInsertId();

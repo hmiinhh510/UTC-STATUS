@@ -1,7 +1,7 @@
 <?php
 /**
  * Database Seeder Script for UTH STATUS (Đại học GTVT)
- * Chỉ bổ sung dữ liệu mẫu còn thiếu; không ghi đè trạng thái vận hành hoặc số liệu hiện có.
+ * Khởi tạo dữ liệu mẫu UTH. Lệnh seed_utc.php cũng sử dụng script này.
  *
  * Cách chạy:
  *   CLI: php database/seed_uth.php

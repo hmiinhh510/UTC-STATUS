@@ -21,6 +21,7 @@ require_once __DIR__ . '/../config/permissions.php';
 require_once __DIR__ . '/../config/service_status.php';
 require_once __DIR__ . '/../api/health_check_runner.php';
 require_once __DIR__ . '/../config/notifier.php';
+require_once __DIR__ . '/../config/mailer.php';
 
 $pdo = Database::getInstance();
 $pdo->exec("SET NAMES utf8mb4");
@@ -1203,17 +1204,70 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                     break;
                 }
 
-                $stmt = $pdo->prepare('SELECT endpoint FROM subscriptions WHERE id = :id');
+                $stmt = $pdo->prepare('SELECT type, endpoint, token FROM subscriptions WHERE id = :id');
                 $stmt->execute([':id' => $subId]);
-                $endpoint = $stmt->fetchColumn();
-                if ($endpoint === false) {
+                $sub = $stmt->fetch();
+                if (!$sub) {
                     setFlash('danger', 'Không tìm thấy đăng ký nhận thông báo.');
                     break;
                 }
 
+                $endpoint = (string) $sub['endpoint'];
                 $pdo->prepare('UPDATE subscriptions SET verified = 1, verified_at = NOW() WHERE id = :id')->execute([':id' => $subId]);
                 logAction($pdo, $adminId, $adminName, 'verify_subscription', 'subscription', $subId, "Xác thực thủ công kênh nhận thông báo: {$endpoint}");
-                setFlash('success', "Đã kích hoạt nhận thông báo cho {$endpoint}!");
+
+                $activationNote = '';
+                if (($sub['type'] ?? 'email') === 'email') {
+                    $mailRes = sendSubscriberActivationEmail($endpoint, (string) ($sub['token'] ?? ''));
+                    if (!empty($mailRes['success'])) {
+                        $activationNote = ' Đã gửi email xác nhận kích hoạt.';
+                    }
+                }
+                setFlash('success', "Đã kích hoạt nhận thông báo cho {$endpoint}!{$activationNote}");
+                break;
+
+            // ── GỬI THỬ THÔNG BÁO QUA EMAIL / SLACK ──────────────────────────
+            case 'send_test_notification':
+                $subId = (int) ($_POST['subscription_id'] ?? 0);
+                if ($subId > 0) {
+                    $chkStmt = $pdo->prepare('SELECT id, verified, endpoint FROM subscriptions WHERE id = :id');
+                    $chkStmt->execute([':id' => $subId]);
+                    $subRow = $chkStmt->fetch();
+                    if (!$subRow) {
+                        setFlash('danger', 'Không tìm thấy kênh đăng ký nhận thông báo.');
+                        break;
+                    }
+                    if (empty($subRow['verified'])) {
+                        setFlash('warning', 'Kênh đăng ký này chưa được xác thực, không thể gửi thử thông báo.');
+                        break;
+                    }
+                }
+
+                $dispatchOptions = $subId > 0 ? ['subscription_id' => $subId] : [];
+                $testStats = notifyVerifiedSubscribers(
+                    $pdo,
+                    'test_notification',
+                    ['triggered_by' => $adminName],
+                    $dispatchOptions
+                );
+
+                if (($testStats['total'] ?? 0) === 0) {
+                    setFlash('warning', 'Chưa có kênh đăng ký nào đã xác thực để gửi thử.');
+                    break;
+                }
+
+                $summary = formatNotificationSummary($testStats);
+                logAction(
+                    $pdo,
+                    $adminId,
+                    $adminName,
+                    'send_test_notification',
+                    'subscription',
+                    $subId > 0 ? $subId : null,
+                    $summary
+                );
+                $flashType = ($testStats['failed'] ?? 0) > 0 ? 'warning' : 'success';
+                setFlash($flashType, "Gửi thử thông báo hoàn tất: {$summary}");
                 break;
 
             // ── XÓA ĐĂNG KÝ NHẬN THÔNG BÁO ───────────────────────────────────
@@ -1354,7 +1408,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     }
 
     $targetHash = '';
-    if (in_array($action, ['create_user', 'reset_user_password', 'update_user_role', 'toggle_user_status', 'delete_user', 'approve_reset_request', 'cancel_reset_request', 'verify_subscription', 'delete_subscription'], true)) {
+    if (in_array($action, ['create_user', 'reset_user_password', 'update_user_role', 'toggle_user_status', 'delete_user', 'approve_reset_request', 'cancel_reset_request', 'verify_subscription', 'delete_subscription', 'send_test_notification'], true)) {
         $targetHash = '#tab-subscribers';
     } elseif (in_array($action, ['create_incident', 'update_incident', 'add_incident_update', 'resolve_incident', 'delete_incident'], true)) {
         $targetHash = '#tab-incidents';
@@ -3322,7 +3376,7 @@ $aiSettings = loadAiSettings();
             <div class="tab-pane fade" id="subtab-subscriptions">
               <!-- Bộ lọc danh sách đăng ký nhận thông báo -->
               <div class="row g-2 align-items-center mb-3">
-                <div class="col-md-4">
+                <div class="col-md-3">
                   <div class="input-group input-group-sm">
                     <span class="input-group-text"><i class="fa-solid fa-magnifying-glass"></i></span>
                     <input type="text" id="subSearchInput" class="form-control" placeholder="Tìm theo email / webhook..." oninput="filterSubscribersTable()" />
@@ -3335,20 +3389,30 @@ $aiSettings = loadAiSettings();
                     <option value="slack">💬 Slack</option>
                   </select>
                 </div>
-                <div class="col-md-3">
+                <div class="col-md-2">
                   <select id="subStatusFilter" class="form-select form-select-sm" onchange="filterSubscribersTable()">
                     <option value="all">-- Tất cả trạng thái --</option>
                     <option value="verified">✅ Đã xác thực</option>
                     <option value="pending">⏳ Chờ xác thực</option>
                   </select>
                 </div>
-                <div class="col-md-3 d-flex align-items-center justify-content-end gap-2">
+                <div class="col-md-5 d-flex align-items-center justify-content-end flex-wrap gap-2">
                   <button type="button" class="btn btn-sm btn-outline-secondary" onclick="resetSubscriberFilters()" title="Đặt lại bộ lọc">
                     <i class="fa-solid fa-rotate-left"></i>
                   </button>
                   <button type="button" class="btn btn-sm btn-outline-teal text-nowrap" onclick="exportSubscribersCsv()" title="Xuất CSV danh sách đăng ký">
                     <i class="fa-solid fa-file-csv me-1"></i>Xuất CSV
                   </button>
+                  <?php if ($adminRole === 'admin'): ?>
+                    <form method="POST" action="index.php" class="d-inline" onsubmit="return confirm('Gửi thông báo kiểm tra tới tất cả kênh đã xác thực?');">
+                      <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>" />
+                      <input type="hidden" name="action" value="send_test_notification" />
+                      <input type="hidden" name="subscription_id" value="0" />
+                      <button type="submit" class="btn btn-sm btn-outline-primary text-nowrap" title="Gửi thông báo thử nghiệm tới tất cả kênh đã xác thực">
+                        <i class="fa-regular fa-paper-plane me-1"></i>Gửi thử tất cả
+                      </button>
+                    </form>
+                  <?php endif; ?>
                   <span class="badge bg-light text-secondary border text-nowrap" id="subVisibleCount"><?= count($subscribers) ?>/<?= count($subscribers) ?></span>
                 </div>
               </div>
@@ -3403,6 +3467,15 @@ $aiSettings = loadAiSettings();
                               <input type="hidden" name="subscription_id" value="<?= $sub['id'] ?>" />
                               <button type="submit" class="btn btn-sm btn-outline-success py-0 px-2" style="font-size:0.75rem" title="Kích hoạt xác thực thủ công">
                                 <i class="fa-solid fa-check me-1"></i>Kích hoạt
+                              </button>
+                            </form>
+                          <?php elseif ($adminRole === 'admin'): ?>
+                            <form method="POST" action="index.php" class="d-inline me-1">
+                              <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>" />
+                              <input type="hidden" name="action" value="send_test_notification" />
+                              <input type="hidden" name="subscription_id" value="<?= $sub['id'] ?>" />
+                              <button type="submit" class="btn btn-sm btn-outline-primary py-0 px-2" style="font-size:0.75rem" title="Gửi thử thông báo tới kênh này">
+                                <i class="fa-regular fa-paper-plane me-1"></i>Gửi thử
                               </button>
                             </form>
                           <?php endif; ?>

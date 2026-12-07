@@ -704,17 +704,38 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                     ]);
                     $maintId = (int) $pdo->lastInsertId();
 
-                    if (!empty($serviceIds)) {
+                    $cleanServiceIds = is_array($serviceIds)
+                        ? array_values(array_unique(array_filter(array_map('intval', $serviceIds), static fn(int $id): bool => $id > 0)))
+                        : [];
+                    if ($cleanServiceIds !== []) {
                         $stmtRel = $pdo->prepare('INSERT INTO maintenance_services (maintenance_id, service_id) VALUES (:m_id, :s_id)');
-                        foreach ($serviceIds as $sid) {
-                            $sidInt = (int) $sid;
-                            if ($sidInt > 0) $stmtRel->execute([':m_id' => $maintId, ':s_id' => $sidInt]);
+                        foreach ($cleanServiceIds as $sidInt) {
+                            $stmtRel->execute([':m_id' => $maintId, ':s_id' => $sidInt]);
                         }
                     }
 
                     $pdo->commit();
                     logAction($pdo, $adminId, $adminName, 'create_maintenance', 'maintenance', $maintId, "Lên lịch bảo trì #{$maintId}: {$title}");
-                    setFlash('success', "Đã lên lịch bảo trì #{$maintId} thành công!");
+
+                    $notifySummary = '';
+                    $shouldNotify = !isset($_POST['notify_subscribers_present']) || !empty($_POST['notify_subscribers']);
+                    if ($shouldNotify) {
+                        $serviceNames = fetchServiceNamesByIds($pdo, $cleanServiceIds);
+                        $notifySummary = dispatchAdminNotification($pdo, $adminId, $adminName, 'maintenance_created', 'maintenance', $maintId, [
+                            'id' => $maintId,
+                            'title' => $title,
+                            'status' => 'scheduled',
+                            'scheduled_at' => date('d/m/Y H:i', $schedTs),
+                            'expected_end' => date('d/m/Y H:i', $expTs),
+                            'services' => $serviceNames,
+                            'message' => $description,
+                        ]);
+                    }
+                    $flashText = "Đã lên lịch bảo trì #{$maintId} thành công!";
+                    if ($notifySummary !== '') {
+                        $flashText .= ' ' . $notifySummary;
+                    }
+                    setFlash('success', $flashText);
                 }
                 break;
 
@@ -799,34 +820,56 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 if ($maintId > 0 && in_array($newStatus, $validStatuses, true)) {
                     $pdo->beginTransaction();
 
-                    $currentStatusStmt = $pdo->prepare('SELECT status FROM maintenances WHERE id = :id FOR UPDATE');
+                    $currentStatusStmt = $pdo->prepare('SELECT title, description, status FROM maintenances WHERE id = :id FOR UPDATE');
                     $currentStatusStmt->execute([':id' => $maintId]);
-                    $previousStatus = $currentStatusStmt->fetchColumn();
-                    if ($previousStatus === false) {
+                    $maintRow = $currentStatusStmt->fetch();
+                    if (!$maintRow) {
                         throw new RuntimeException('Không tìm thấy lịch bảo trì cần cập nhật.');
                     }
+                    $previousStatus = (string) $maintRow['status'];
 
                     $stmt = $pdo->prepare('UPDATE maintenances SET status = :st, updated_at = NOW() WHERE id = :id');
                     $stmt->execute([':st' => $newStatus, ':id' => $maintId]);
 
-                    if ($previousStatus !== $newStatus && ($previousStatus === 'in_progress' || $newStatus === 'in_progress')) {
+                    $affectedServiceIds = [];
+                    if ($previousStatus !== $newStatus) {
                         $serviceStmt = $pdo->prepare(
                             'SELECT service_id FROM maintenance_services WHERE maintenance_id = :maintenance_id'
                         );
                         $serviceStmt->execute([':maintenance_id' => $maintId]);
-                        foreach ($serviceStmt->fetchAll(PDO::FETCH_COLUMN) as $affectedServiceId) {
-                            reconcileServiceStatus(
-                                $pdo,
-                                (int) $affectedServiceId,
-                                $adminId,
-                                "Cập nhật trạng thái bảo trì #{$maintId}"
-                            );
+                        $affectedServiceIds = array_map('intval', $serviceStmt->fetchAll(PDO::FETCH_COLUMN));
+
+                        if ($previousStatus === 'in_progress' || $newStatus === 'in_progress') {
+                            foreach ($affectedServiceIds as $affectedServiceId) {
+                                reconcileServiceStatus(
+                                    $pdo,
+                                    $affectedServiceId,
+                                    $adminId,
+                                    "Cập nhật trạng thái bảo trì #{$maintId}"
+                                );
+                            }
                         }
                     }
 
                     $pdo->commit();
                     logAction($pdo, $adminId, $adminName, 'update_maintenance_status', 'maintenance', $maintId, "Đổi trạng thái bảo trì #{$maintId} thành '{$newStatus}'");
-                    setFlash('success', "Đã cập nhật trạng thái bảo trì #{$maintId} sang [{$newStatus}]!");
+
+                    $notifySummary = '';
+                    if ($previousStatus !== $newStatus) {
+                        $serviceNames = fetchServiceNamesByIds($pdo, $affectedServiceIds);
+                        $notifySummary = dispatchAdminNotification($pdo, $adminId, $adminName, 'maintenance_updated', 'maintenance', $maintId, [
+                            'id' => $maintId,
+                            'title' => (string) ($maintRow['title'] ?? "Lịch bảo trì #{$maintId}"),
+                            'status' => $newStatus,
+                            'services' => $serviceNames,
+                            'message' => (string) ($maintRow['description'] ?? ''),
+                        ]);
+                    }
+                    $flashText = "Đã cập nhật trạng thái bảo trì #{$maintId} sang [{$newStatus}]!";
+                    if ($notifySummary !== '') {
+                        $flashText .= ' ' . $notifySummary;
+                    }
+                    setFlash('success', $flashText);
                 }
                 break;
 
@@ -3984,6 +4027,13 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
                   <option value="<?= $s['id'] ?>"><?= htmlspecialchars($s['name']) ?></option>
                 <?php endforeach; ?>
               </select>
+            </div>
+            <input type="hidden" name="notify_subscribers_present" value="1" />
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" name="notify_subscribers" value="1" id="chkNotifyAddMaintenance" checked />
+              <label class="form-check-label small" for="chkNotifyAddMaintenance">
+                Gửi cảnh báo tự động qua Email / Slack tới người đăng ký đã xác thực
+              </label>
             </div>
           </div>
           <div class="modal-footer border-0">

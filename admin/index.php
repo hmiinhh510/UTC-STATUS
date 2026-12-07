@@ -1146,12 +1146,26 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                     setFlash('danger', 'Mật khẩu hiện tại không chính xác.');
                     break;
                 }
+                if (password_verify($newPass, $currentHash)) {
+                    setFlash('danger', 'Mật khẩu mới phải khác mật khẩu hiện tại.');
+                    break;
+                }
 
                 $newHash = password_hash($newPass, PASSWORD_DEFAULT);
-                $pdo->prepare('UPDATE users SET password = :pw, updated_at = NOW() WHERE id = :id')->execute([
+                $pdo->prepare('UPDATE users SET password = :pw, remember_token = NULL, updated_at = NOW() WHERE id = :id')->execute([
                     ':pw' => $newHash,
                     ':id' => $adminId,
                 ]);
+                if (!empty($_COOKIE['status_admin_remember'])) {
+                    setcookie('status_admin_remember', '', [
+                        'expires' => time() - 3600,
+                        'path' => '/',
+                        'secure' => (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+                            || (int) ($_SERVER['SERVER_PORT'] ?? 80) === 443,
+                        'httponly' => true,
+                        'samesite' => 'Lax',
+                    ]);
+                }
                 logAction($pdo, $adminId, $adminName, 'change_own_password', 'user', $adminId, 'Tự đổi mật khẩu đăng nhập thành công');
                 setFlash('success', 'Đã đổi mật khẩu tài khoản của bạn thành công!');
                 break;

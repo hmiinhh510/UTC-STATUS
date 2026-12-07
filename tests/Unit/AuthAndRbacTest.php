@@ -29,6 +29,7 @@ class AuthAndRbacTest extends TestCase {
             'update_fifo_incident',
             'update_own_profile',
             'change_own_password',
+            'send_test_notification',
             'any_custom_action'
         ];
 
@@ -72,6 +73,7 @@ class AuthAndRbacTest extends TestCase {
             'delete_user',
             'change_user_status',
             'assign_role',
+            'send_test_notification',
             'drop_table',
             'reset_database'
         ];
@@ -97,7 +99,8 @@ class AuthAndRbacTest extends TestCase {
             'update_fifo_incident',
             'run_health_check',
             'update_own_profile',
-            'change_own_password'
+            'change_own_password',
+            'send_test_notification'
         ];
 
         foreach ($actions as $action) {

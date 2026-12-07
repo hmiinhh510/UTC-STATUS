@@ -3,6 +3,8 @@
 -- Trường Đại học Giao thông Vận tải (UTH)
 -- ============================================================
 
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
+
 -- 1. CẬP NHẬT BẢNG BÁO CÁO SỰ CỐ (INCIDENT REPORTS) CHO HÀNG ĐỢI FIFO
 ALTER TABLE `incident_reports` 
     ADD COLUMN IF NOT EXISTS `student_code` VARCHAR(50) DEFAULT NULL AFTER `reporter_name`,

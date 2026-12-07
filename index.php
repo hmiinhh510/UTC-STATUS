@@ -21,6 +21,7 @@ unset($_SESSION['flash']);
 
 require_once __DIR__ . '/config/database.php';
 require_once __DIR__ . '/config/service_status.php';
+require_once __DIR__ . '/config/incident_report_limits.php';
 
 // Khởi tạo các chỉ số dịch vụ, sự cố & bảo trì
 $totalServices = 0;
@@ -818,7 +819,7 @@ try {
           </h5>
           <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
         </div>
-        <form id="formUserReport">
+        <form id="formUserReport" data-length-limits="<?= htmlspecialchars(json_encode(INCIDENT_REPORT_LIMITS, JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>">
           <div class="modal-body p-4" id="repFields">
             <div class="alert alert-info py-2 small mb-3">
               <i class="fa-solid fa-circle-info me-1"></i>
@@ -828,26 +829,26 @@ try {
 
             <div class="row g-3 mb-3">
               <div class="col-md-6">
-                <label class="form-label small fw-600">Họ và tên người báo cáo <span
+                <label for="repName" class="form-label small fw-600">Họ và tên người báo cáo <span
                     class="text-danger">*</span></label>
-                <input type="text" id="repName" class="form-control" placeholder="Nguyễn Văn A" required />
+                <input type="text" id="repName" data-report-field="reporter_name" class="form-control" placeholder="Nguyễn Văn A" required />
               </div>
               <div class="col-md-6">
-                <label class="form-label small fw-600">Email liên hệ (@uth.edu.vn) <span
+                <label for="repEmail" class="form-label small fw-600">Email liên hệ (@uth.edu.vn) <span
                     class="text-danger">*</span></label>
-                <input type="email" id="repEmail" class="form-control" placeholder="sv@student.uth.edu.vn" required />
+                <input type="email" id="repEmail" data-report-field="reporter_email" class="form-control" placeholder="sv@student.uth.edu.vn" required />
               </div>
             </div>
 
             <div class="row g-3 mb-3">
               <div class="col-md-6">
-                <label class="form-label small fw-600">Mã sinh viên / Cán bộ <span class="text-muted">(nếu có)</span></label>
-                <input type="text" id="repStudentCode" class="form-control" placeholder="VD: 201200189 hoặc K62-CNTT" />
+                <label for="repStudentCode" class="form-label small fw-600">Mã sinh viên / Cán bộ <span class="text-muted">(nếu có)</span></label>
+                <input type="text" id="repStudentCode" data-report-field="student_code" class="form-control" placeholder="VD: 201200189 hoặc K62-CNTT" />
               </div>
               <div class="col-md-6">
-                <label class="form-label small fw-600">Vị trí / Địa điểm gặp sự cố <span
+                <label for="repLocation" class="form-label small fw-600">Vị trí / Địa điểm gặp sự cố <span
                     class="text-danger">*</span></label>
-                <input type="text" id="repLocation" class="form-control" placeholder="VD: Nhà A7 - P302, Thư viện, KTX Cầu Giấy..." required />
+                <input type="text" id="repLocation" data-report-field="location" class="form-control" placeholder="VD: Nhà A7 - P302, Thư viện, KTX Cầu Giấy..." required />
               </div>
             </div>
 
@@ -871,15 +872,15 @@ try {
             </div>
 
             <div class="mb-3">
-              <label class="form-label small fw-600">Tiêu đề sự cố tóm tắt <span class="text-danger">*</span></label>
-              <input type="text" id="repTitle" class="form-control"
+              <label for="repTitle" class="form-label small fw-600">Tiêu đề sự cố tóm tắt <span class="text-danger">*</span></label>
+              <input type="text" id="repTitle" data-report-field="title" class="form-control"
                 placeholder="Ví dụ: Không tải được danh sách thi trắc nghiệm trên LMS" required />
             </div>
 
             <div class="mb-3">
-              <label class="form-label small fw-600">Mô tả chi tiết hiện tượng / Mã lỗi (nếu có) <span
+              <label for="repDesc" class="form-label small fw-600">Mô tả chi tiết hiện tượng / Mã lỗi (nếu có) <span
                   class="text-danger">*</span></label>
-              <textarea id="repDesc" class="form-control" rows="3"
+              <textarea id="repDesc" data-report-field="description" class="form-control" rows="3"
                 placeholder="Mô tả cụ thể thời điểm xảy ra lỗi, đường link và mã lỗi xuất hiện trên màn hình..."
                 required></textarea>
             </div>
@@ -1064,7 +1065,7 @@ try {
   <!-- Bootstrap 5 Bundle JS -->
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <!-- Application JS -->
-  <script src="assets/js/app.js?v=3.7"></script>
+  <script src="assets/js/app.js?v=3.8"></script>
   <!-- AI Assistant Chatbot JS -->
   <script src="assets/js/ai_chat.js?v=1.0"></script>
 </body>

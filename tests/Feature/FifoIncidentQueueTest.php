@@ -46,6 +46,56 @@ class FifoIncidentQueueTest extends TestCase {
         $this->assertSame('pending', $resValid['json']['status'] ?? null);
     }
 
+    public function testReportFieldLengthLimits(): void {
+        $session = ['admin_id' => 8, 'admin_role' => 'student'];
+        $prefix = 'limit-' . bin2hex(random_bytes(5));
+        $atLimit = [
+            'reporter_name'  => str_repeat('ễ', 100),
+            'student_code'   => str_repeat('📚', 50),
+            'reporter_email' => str_repeat('a', 54) . '@' . str_repeat('b', 60) . '.' . str_repeat('c', 29) . '.test',
+            'location'       => str_repeat('Đ', 150),
+            'title'          => $prefix . str_repeat('📚', 255 - strlen($prefix)),
+            'description'    => str_repeat('📚', 16383) . 'abc', // 65,535 UTF-8 bytes
+        ];
+
+        $fetchReports = $this->pdo->prepare(
+            'SELECT reporter_name, student_code, reporter_email, location, title, description
+             FROM incident_reports WHERE title LIKE ?'
+        );
+        $titlePattern = $prefix . '%';
+
+        try {
+            $accepted = $this->callEndpoint('api/report_incident.php', [], $atLimit, $session, 'POST');
+            $this->assertSame(201, $accepted['http_code']);
+            $fetchReports->execute([$titlePattern]);
+            $this->assertTrue($fetchReports->fetchAll() === [$atLimit], 'Báo cáo ở đúng giới hạn phải được lưu đầy đủ.');
+
+            $audit = $this->pdo->prepare(
+                "SELECT username FROM activity_logs WHERE action = 'user_incident_report' AND target_type = 'incident_report' AND target_id = ?"
+            );
+            $audit->execute([$accepted['json']['report_id']]);
+            $this->assertSame(str_repeat('ễ', 79) . '…', $audit->fetchColumn());
+
+            foreach ($atLimit as $field => $value) {
+                $overLimit = $atLimit;
+                $overLimit[$field] = $value . 'x';
+                $rejected = $this->callEndpoint('api/report_incident.php', [], $overLimit, $session, 'POST');
+
+                $this->assertSame(422, $rejected['http_code'], $field);
+                $this->assertSame(false, $rejected['json']['success'] ?? null, $field);
+                $this->assertSame($field, $rejected['json']['field'] ?? null);
+                $fetchReports->execute([$titlePattern]);
+                $this->assertTrue($fetchReports->fetchAll() === [$atLimit], "Dữ liệu vượt giới hạn của {$field} phải bị từ chối trước khi ghi.");
+            }
+        } finally {
+            $this->pdo->prepare(
+                "DELETE FROM activity_logs WHERE action = 'user_incident_report' AND target_type = 'incident_report'
+                 AND target_id IN (SELECT id FROM incident_reports WHERE title LIKE ?)"
+            )->execute([$titlePattern]);
+            $this->pdo->prepare('DELETE FROM incident_reports WHERE title LIKE ?')->execute([$titlePattern]);
+        }
+    }
+
     public function testAnonymousVisitorCannotReadQueue(): void {
         $res = $this->callEndpoint('api/incident_queue.php');
         $this->assertSame(401, $res['http_code']);

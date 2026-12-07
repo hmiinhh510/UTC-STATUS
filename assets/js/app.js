@@ -97,7 +97,8 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('formSubscribe')?.addEventListener('submit', handleSubscribe);
 
   // User Incident Report Form Handler
-  document.getElementById('formUserReport')?.addEventListener('submit', handleUserReportSubmit);
+  const reportForm = document.getElementById('formUserReport');
+  if (reportForm) initReportForm(reportForm);
   document.getElementById('modalUserReport')?.addEventListener('show.bs.modal', () => {
     document.getElementById('repFields').hidden = false;
     document.getElementById('btnSubmitReport').hidden = false;
@@ -878,6 +879,42 @@ function renderUptimeIncidentTimeline(severityKey) {
 // ══════════════════════════════════════════════════════════════
 //  3. MODAL: USER INCIDENT REPORTING (TRIAGE FORM)
 // ══════════════════════════════════════════════════════════════
+function initReportForm(form) {
+  const limits = JSON.parse(form.dataset.lengthLimits);
+  const encoder = new TextEncoder();
+  const fields = form.querySelectorAll('[data-report-field]');
+
+  function validateLength(field) {
+    const rule = limits[field.dataset.reportField];
+    const value = field.value.trim();
+    const length = rule.bytes ? encoder.encode(value).length : Array.from(value).length;
+    const tooLong = length > rule.max;
+    const unit = rule.bytes ? 'byte UTF-8' : 'ký tự';
+    const message = tooLong ? `${rule.label} được nhập tối đa ${rule.max} ${unit}.` : '';
+    field.setCustomValidity(message);
+    field.classList.toggle('is-invalid', tooLong);
+    document.getElementById(`${field.id}LengthError`).textContent = message;
+  }
+
+  for (const field of fields) {
+    const error = document.createElement('div');
+    error.id = `${field.id}LengthError`;
+    error.className = 'invalid-feedback';
+    field.after(error);
+    field.setAttribute('aria-describedby', error.id);
+    field.addEventListener('input', () => validateLength(field));
+  }
+
+  form.addEventListener('submit', event => {
+    for (const field of fields) validateLength(field);
+    if (!form.reportValidity()) {
+      event.preventDefault();
+      return;
+    }
+    handleUserReportSubmit(event);
+  });
+}
+
 function openUserReportingModal() {
   const modalEl = document.getElementById('modalUserReport');
   if (!modalEl) return;

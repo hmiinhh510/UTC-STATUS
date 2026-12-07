@@ -1,6 +1,6 @@
 <?php
 /**
- * UTC STATUS - API Authentication Guard
+ * UTH STATUS - API Authentication Guard
  * Bảo vệ các endpoint API nội bộ: Bắt buộc đăng nhập hệ thống
  */
 
@@ -16,7 +16,7 @@ if (!isset($_SESSION['admin_id'])) {
     echo json_encode([
         'status' => 'error',
         'code' => 401,
-        'message' => 'Truy cập bị từ chối: Vui lòng đăng nhập hệ thống UTC STATUS để truy cập dữ liệu.'
+        'message' => 'Truy cập bị từ chối: Vui lòng đăng nhập hệ thống UTH STATUS để truy cập dữ liệu.'
     ], JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
     exit;
 }

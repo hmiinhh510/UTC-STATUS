@@ -2,7 +2,7 @@
 /**
  * API Endpoint: GET /api/status.php
  *
- * Enhanced for UTC STATUS Page (Đại học GTVT):
+ * Enhanced for UTH STATUS Page (Đại học GTVT):
  * Returns:
  *  - overall banner status
  *  - summary counts (total, operational, outage, maintenance, active incidents, upcoming maintenances)

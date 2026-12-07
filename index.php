@@ -155,7 +155,7 @@ try {
     <div class="container-fluid px-3 px-lg-4">
       <div class="d-flex align-items-center justify-content-between">
 
-        <!-- Left: Hamburger + UTC Brand Logo -->
+        <!-- Left: Hamburger + UTH Brand Logo -->
         <div class="d-flex align-items-center gap-3">
           <button class="btn btn-link text-dark p-0 fs-4 text-decoration-none" type="button" data-bs-toggle="offcanvas"
             data-bs-target="#offcanvasSidebar" aria-label="Menu">
@@ -280,7 +280,7 @@ try {
   </header>
 
   <!-- ══════════════════════════════════════════════════════════
-     MAIN CONTAINER (DASHBOARD CHUẨN UTC: TRẮNG - XANH LÁ - ĐỎ)
+     MAIN CONTAINER (DASHBOARD CHUẨN UTH: TRẮNG - XANH LÁ - ĐỎ)
   ══════════════════════════════════════════════════════════════ -->
   <main class="container-fluid px-3 px-lg-4 py-4">
 

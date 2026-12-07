@@ -1,5 +1,5 @@
 /**
- * UTC STATUS – Interactive JavaScript Application
+ * UTH STATUS – Interactive JavaScript Application
  * Trường Đại học Giao thông Vận tải
  *
  * Implements:
@@ -154,7 +154,7 @@ function renderDonutChart(operational, total) {
     const strokeDash = pct * circumference;
     pathEl.style.strokeDasharray = `${strokeDash} ${circumference}`;
 
-    // Luôn giữ cung tròn màu xanh ngọc lục bảo (Emerald Green) đồng bộ nhận diện thương hiệu UTC
+    // Luôn giữ cung tròn màu xanh ngọc lục bảo (Emerald Green) đồng bộ nhận diện thương hiệu UTH
     pathEl.style.stroke = 'var(--green-emerald)';
   }
 }
@@ -1425,7 +1425,7 @@ async function openServiceDetailModal(serviceId) {
         footerEl.innerHTML = `
           <div class="small text-muted d-flex align-items-center gap-2">
             <i class="fa-solid fa-circle-check text-success"></i>
-            <span>Dữ liệu giám sát trực tuyến 24/7 từ Trung tâm CNTT UTC.</span>
+            <span>Dữ liệu giám sát trực tuyến 24/7 từ Trung tâm CNTT UTH.</span>
           </div>
           <button type="button" class="btn btn-sm btn-outline-teal d-inline-flex align-items-center gap-1" onclick="openSubscribeModal('${escHtml(svc.name)}')">
             <i class="fa-regular fa-bell"></i><span>Nhận thông báo dịch vụ</span>

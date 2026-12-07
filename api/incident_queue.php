@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 /**
- * UTC STATUS - FIFO Incident Priority Queue & Schedule API
+ * UTH STATUS - FIFO Incident Priority Queue & Schedule API
  * GET  /api/incident_queue.php - Lấy danh sách sự cố theo cơ chế FIFO (Ưu tiên báo trước xử lý trước)
  * POST /api/incident_queue.php - Admin/Editor cập nhật trạng thái sự cố và ghi chú giải quyết
  * Ghi chú: Chỉ thêm dòng ghi chú này; mã thực thi được giữ nguyên.

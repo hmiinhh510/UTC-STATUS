@@ -3,7 +3,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/auth_guard.php';
 
 /**
- * UTC STATUS - User Incident Reporting API
+ * UTH STATUS - User Incident Reporting API
  * POST /api/report_incident.php
  * Kênh tiếp nhận báo cáo sự cố từ người dùng / sinh viên / giảng viên với quy trình triage nhanh
  */

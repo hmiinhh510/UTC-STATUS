@@ -69,7 +69,7 @@ function runHealthChecks(PDO $pdo, ?int $serviceId, bool $autoUpdate, ?int $chan
             CURLOPT_FOLLOWLOCATION => false,
             CURLOPT_SSL_VERIFYPEER => true,
             CURLOPT_SSL_VERIFYHOST => 2,
-            CURLOPT_USERAGENT => 'UTC-StatusPage-HealthCheck/2.0',
+            CURLOPT_USERAGENT => 'UTH-StatusPage-HealthCheck/2.0',
         ]);
 
         $response = curl_exec($curl);

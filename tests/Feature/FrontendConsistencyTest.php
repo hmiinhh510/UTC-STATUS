@@ -246,6 +246,8 @@ class FrontendConsistencyTest extends TestCase {
         $this->assertTrue(is_string($adminSource));
         $this->assertStringContainsString("case 'update_own_profile':", $adminSource);
         $this->assertStringContainsString("case 'change_own_password':", $adminSource);
-        $this->assertStringContainsString('$allowedModels', $adminSource);
+        $this->assertStringContainsString('isAllowedGeminiModel($model)', $adminSource);
+        $this->assertStringContainsString('autocomplete="off"', $adminSource);
+        $this->assertStringContainsString('body.admin-dashboard', file_get_contents(__DIR__ . '/../../assets/css/admin.css'));
     }
 }

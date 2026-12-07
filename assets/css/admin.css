@@ -1,5 +1,9 @@
 /* UTH STATUS – Admin Dashboard Stylesheet */
 
+body.admin-dashboard {
+  background-color: var(--bg-page);
+}
+
 .admin-nav-bar {
   background: var(--bg-card);
   border-bottom: 1px solid var(--border-color);

@@ -14,6 +14,18 @@ declare(strict_types=1);
 
 define('AI_SETTINGS_FILE', __DIR__ . '/ai_settings.json');
 
+function getAllowedGeminiModels(): array {
+    return [
+        'gemini-1.5-flash',
+        'gemini-2.0-flash-exp',
+        'gemini-1.5-pro',
+    ];
+}
+
+function isAllowedGeminiModel(string $model): bool {
+    return in_array($model, getAllowedGeminiModels(), true);
+}
+
 /**
  * Tải cấu hình Trợ lý AI từ file json hoặc giá trị mặc định
  */

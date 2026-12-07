@@ -1173,15 +1173,18 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             // ── CẤU HÌNH TRỢ LÝ ẢO AI (AI ASSISTANT SETTINGS) ─────────────────
             case 'save_ai_settings':
                 require_once __DIR__ . '/../config/ai_config.php';
-                $apiKey = trim($_POST['gemini_api_key'] ?? '');
+                $submittedApiKey = trim($_POST['gemini_api_key'] ?? '');
                 $model = trim($_POST['gemini_model'] ?? 'gemini-1.5-flash');
                 $preferOffline = !empty($_POST['prefer_smart_offline']);
                 $soundEnabled = !empty($_POST['sound_enabled']);
 
-                $allowedModels = ['gemini-1.5-flash', 'gemini-2.0-flash-exp', 'gemini-1.5-pro'];
-                if (!in_array($model, $allowedModels, true)) {
+                if (!isAllowedGeminiModel($model)) {
                     setFlash('danger', 'Mô hình AI không hợp lệ. Vui lòng chọn một trong các mô hình được hỗ trợ.');
                     break;
+                }
+                $apiKey = $submittedApiKey;
+                if ($apiKey === '') {
+                    $apiKey = (string) ($aiSettings['gemini_api_key'] ?? '');
                 }
                 if ($apiKey !== '' && preg_match('/\s/', $apiKey)) {
                     setFlash('danger', 'Google Gemini API Key không được chứa khoảng trắng.');
@@ -1514,7 +1517,7 @@ $aiSettings = loadAiSettings();
   <!-- Admin Dashboard Stylesheet -->
   <link rel="stylesheet" href="../assets/css/admin.css?v=1.0" />
 </head>
-<body style="background-color: var(--bg-page);">
+<body class="admin-dashboard">
 
   <!-- ══════════════════════════════════════════════════════════
      TOP ADMIN NAVBAR
@@ -3632,8 +3635,9 @@ $aiSettings = loadAiSettings();
                   </label>
                   <div class="input-group">
                     <input type="password" name="gemini_api_key" id="adminGeminiKeyInput" class="form-control font-monospace" 
-                           value="<?= htmlspecialchars($aiSettings['gemini_api_key'] ?? '') ?>" 
-                           placeholder="AIzaSy..." />
+                           value=""
+                           autocomplete="off"
+                           placeholder="<?= !empty($aiSettings['gemini_api_key']) ? '•••••••••••••••• (đã lưu; nhập để thay đổi)' : 'AIzaSy...' ?>" />
                     <button class="btn btn-outline-secondary" type="button" onclick="togglePasswordVisibility('adminGeminiKeyInput')">
                       <i class="fa-solid fa-eye" id="adminGeminiKeyInput_icon"></i>
                     </button>

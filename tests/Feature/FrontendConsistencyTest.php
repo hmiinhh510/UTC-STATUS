@@ -250,4 +250,24 @@ class FrontendConsistencyTest extends TestCase {
         $this->assertStringContainsString('autocomplete="off"', $adminSource);
         $this->assertStringContainsString('body.admin-dashboard', file_get_contents(__DIR__ . '/../../assets/css/admin.css'));
     }
+
+    public function testAdminDashboardRendersNotificationControlsAndHandlers(): void {
+        $adminSession = [
+            'admin_id'   => 1,
+            'admin_name' => 'Admin User',
+            'admin_role' => 'admin'
+        ];
+
+        $res = $this->callEndpoint('admin/index.php', [], [], $adminSession);
+        $html = $res['stdout'];
+
+        $this->assertStringContainsString('notify_subscribers', $html);
+        $this->assertStringContainsString('send_test_notification', $html);
+
+        $adminSource = file_get_contents(__DIR__ . '/../../admin/index.php');
+        $this->assertTrue(is_string($adminSource));
+        $this->assertStringContainsString("config/notifier.php", $adminSource);
+        $this->assertStringContainsString("case 'send_test_notification':", $adminSource);
+        $this->assertStringContainsString('notifyVerifiedSubscribers(', $adminSource);
+    }
 }

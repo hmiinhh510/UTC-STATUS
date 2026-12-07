@@ -46,6 +46,40 @@ class FifoIncidentQueueTest extends TestCase {
         $this->assertSame('pending', $resValid['json']['status'] ?? null);
     }
 
+    public function testAnonymousVisitorCannotReadQueue(): void {
+        $res = $this->callEndpoint('api/incident_queue.php');
+        $this->assertSame(401, $res['http_code']);
+        $this->assertTrue($res['is_json']);
+        $this->assertFalse(isset($res['json']['incidents']));
+    }
+
+    public function testStudentCannotReadQueue(): void {
+        $session = ['admin_id' => 3, 'admin_role' => 'student'];
+        $res = $this->callEndpoint('api/incident_queue.php', [], [], $session);
+        $this->assertSame(403, $res['http_code']);
+        $this->assertSame(false, $res['json']['success']);
+        $this->assertFalse(isset($res['json']['incidents']));
+    }
+
+    public function testFormerStaffMemberCannotReadQueueWithAnOldSession(): void {
+        $session = ['admin_id' => 3, 'admin_role' => 'editor'];
+        $res = $this->callEndpoint('api/incident_queue.php', [], [], $session);
+        $this->assertSame(403, $res['http_code']);
+        $this->assertFalse(isset($res['json']['incidents']));
+
+        $page = $this->callEndpoint('admin/index.php', [], [], $session);
+        $this->assertSame(302, $page['http_code']);
+        $this->assertSame('', $page['stdout']);
+    }
+
+    public function testEditorCanReadQueue(): void {
+        $session = ['admin_id' => 2, 'admin_role' => 'editor'];
+        $res = $this->callEndpoint('api/incident_queue.php', [], [], $session);
+        $this->assertSame(200, $res['http_code']);
+        $this->assertSame(true, $res['json']['success']);
+        $this->assertArrayHasKey('incidents', $res['json']);
+    }
+
     public function testFifoQueueOrderingAndPriorityRanking(): void {
         $adminSession = [
             'admin_id'   => 1,
@@ -55,6 +89,7 @@ class FifoIncidentQueueTest extends TestCase {
 
         $res = $this->callEndpoint('api/incident_queue.php', [], [], $adminSession, 'GET');
         $this->assertTrue($res['is_json']);
+        $this->assertSame(200, $res['http_code']);
         $json = $res['json'];
 
         $this->assertTrue($json['success'] ?? false);

@@ -3,9 +3,8 @@ declare(strict_types=1);
 
 /**
  * UTH STATUS - FIFO Incident Priority Queue & Schedule API
- * GET  /api/incident_queue.php - Lấy danh sách sự cố theo cơ chế FIFO (Ưu tiên báo trước xử lý trước)
+ * GET  /api/incident_queue.php - Admin/Editor xem danh sách sự cố theo cơ chế FIFO (Ưu tiên báo trước xử lý trước)
  * POST /api/incident_queue.php - Admin/Editor cập nhật trạng thái sự cố và ghi chú giải quyết
- * Ghi chú: Chỉ thêm dòng ghi chú này; mã thực thi được giữ nguyên.
  */
 
 header('Content-Type: application/json; charset=UTF-8');
@@ -19,8 +18,22 @@ if (session_status() === PHP_SESSION_NONE) {
 $method = $_SERVER['REQUEST_METHOD'];
 
 if ($method === 'GET') {
+    header('Cache-Control: no-store');
+    require_once __DIR__ . '/auth_guard.php';
+    require_once __DIR__ . '/../config/permissions.php';
+
     try {
         $pdo = Database::getInstance();
+        $account = $pdo->prepare("SELECT role FROM users WHERE id = :id AND status = 'active'");
+        $account->execute([':id' => $_SESSION['admin_id']]);
+        if (!isStaffRole((string) $account->fetchColumn())) {
+            http_response_code(403);
+            echo json_encode([
+                'success' => false,
+                'error' => 'Chỉ quản trị viên hoặc biên tập viên được xem danh sách báo cáo sự cố.'
+            ], JSON_UNESCAPED_UNICODE);
+            exit;
+        }
 
         $dateFilter = trim($_GET['date'] ?? '');
         $statusFilter = trim($_GET['status'] ?? 'all');

@@ -9,6 +9,10 @@ const ROLE_ADMIN   = 'admin';
 const ROLE_EDITOR  = 'editor';
 const ROLE_STUDENT = 'student';
 
+function isStaffRole(string $role): bool {
+    return in_array($role, [ROLE_ADMIN, ROLE_EDITOR], true);
+}
+
 /**
  * Kiểm tra phân quyền thực hiện hành động:
  * - Admin: toàn quyền quản trị

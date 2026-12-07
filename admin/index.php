@@ -11,11 +11,6 @@ if (!isset($_SESSION['admin_id'])) {
     exit;
 }
 
-// Chặn tài khoản Sinh viên vào trang Quản trị:
-if (($_SESSION['admin_role'] ?? '') === 'student') {
-    header('Location: ../index.php');
-    exit;
-}
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../config/permissions.php';
 require_once __DIR__ . '/../config/service_status.php';
@@ -26,13 +21,12 @@ $pdo->exec("SET NAMES utf8mb4");
 
 $adminId   = (int) $_SESSION['admin_id'];
 $adminName = $_SESSION['admin_name'] ?? 'Administrator';
-$adminRole = $_SESSION['admin_role'] ?? 'editor'; // 'admin' or 'editor'
 
-$accountStmt = $pdo->prepare('SELECT status FROM users WHERE id = :id LIMIT 1');
+$accountStmt = $pdo->prepare('SELECT status, role FROM users WHERE id = :id LIMIT 1');
 $accountStmt->execute([':id' => $adminId]);
-$accountStatus = $accountStmt->fetchColumn();
-if ($accountStatus !== 'active') {
-    if ($accountStatus !== false) {
+$account = $accountStmt->fetch();
+if (!$account || $account['status'] !== 'active') {
+    if ($account) {
         logAction($pdo, $adminId, $adminName, 'locked_session_terminated', 'user', $adminId, 'Phiên bị kết thúc do tài khoản không còn hoạt động.');
         $pdo->prepare('UPDATE users SET remember_token = NULL WHERE id = :id')->execute([':id' => $adminId]);
     }
@@ -62,6 +56,13 @@ if ($accountStatus !== 'active') {
     }
     session_destroy();
     header('Location: login.php');
+    exit;
+}
+
+$adminRole = $account['role'];
+$_SESSION['admin_role'] = $adminRole;
+if (!isStaffRole($adminRole)) {
+    header('Location: ../index.php');
     exit;
 }
 

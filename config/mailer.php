@@ -115,7 +115,7 @@ function sendSubscriberActivationEmail(string $recipientEmail, string $token, ?s
                 Trường Đại học Giao thông Vận tải &ndash; Số 3 Cầu Giấy, Láng Thượng, Đống Đa, Hà Nội
               </p>
               <p style="margin:0;">
-                Email này được gửi tự động từ hệ thống UTH STATUS. Bạn nhận được thư này vì địa chỉ của bạn đã được đăng ký nhận thông báo. 
+                Email này được gửi tự động từ hệ thống UTH STATUS. Bạn nhận được thư này vì địa chỉ của bạn đã được đăng ký nhận thông báo.
                 <br />
                 <a href="{$unsubscribeUrl}" target="_blank" style="color:#dc2626; text-decoration:underline;">Bấm vào đây để hủy nhận cảnh báo</a> bất cứ lúc nào.
               </p>

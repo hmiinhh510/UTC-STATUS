@@ -1464,56 +1464,6 @@ $aiSettings = loadAiSettings();
   <link rel="stylesheet" href="../assets/css/style.css?v=3.7" />
   <!-- AI Chatbot Stylesheet -->
   <link rel="stylesheet" href="../assets/css/ai_chat.css?v=1.0" />
-  <script>
-    function applyUtcTheme(theme) {
-      var isDark = (theme === 'dark');
-      document.documentElement.setAttribute('data-theme', theme);
-      document.documentElement.setAttribute('data-bs-theme', theme);
-      if (document.body) {
-        document.body.setAttribute('data-theme', theme);
-        document.body.setAttribute('data-bs-theme', theme);
-      }
-      try { localStorage.setItem('utc_theme', theme); } catch (e) {}
-
-      // Đồng bộ checkbox slider switch
-      var cbs = document.querySelectorAll('.utc-theme-switch-checkbox, #adminThemeSwitchCheckbox, #themeSwitchCheckbox');
-      cbs.forEach(function(cb) {
-        cb.checked = isDark;
-      });
-
-      var icons = document.querySelectorAll('#iconThemeToggle, .icon-theme-toggle');
-      icons.forEach(function(icon) {
-        if (isDark) {
-          icon.className = 'fa-solid fa-sun text-warning';
-          if (icon.parentElement) icon.parentElement.setAttribute('title', 'Chuyển sang Giao diện Sáng (Light Mode)');
-        } else {
-          icon.className = 'fa-regular fa-moon';
-          if (icon.parentElement) icon.parentElement.setAttribute('title', 'Chuyển sang Giao diện Tối (Dark Mode)');
-        }
-      });
-
-      if (window.__utcStatusPieChart && window.__utcStatusPieChart.data && window.__utcStatusPieChart.data.datasets[0]) {
-        window.__utcStatusPieChart.data.datasets[0].borderColor = isDark ? '#1e293b' : '#ffffff';
-        window.__utcStatusPieChart.update('none');
-      }
-    }
-
-    function toggleUtcTheme(forcedTheme) {
-      var current = document.documentElement.getAttribute('data-theme') || 'light';
-      var next = (typeof forcedTheme === 'string') ? forcedTheme : (current === 'dark' ? 'light' : 'dark');
-      applyUtcTheme(next);
-    }
-
-    (function() {
-      var saved = 'light';
-      try { saved = localStorage.getItem('utc_theme') || 'light'; } catch (e) {}
-      document.documentElement.setAttribute('data-theme', saved);
-      document.documentElement.setAttribute('data-bs-theme', saved);
-      document.addEventListener('DOMContentLoaded', function() {
-        applyUtcTheme(saved);
-      });
-    })();
-  </script>
   <!-- Admin Dashboard Stylesheet -->
   <link rel="stylesheet" href="../assets/css/admin.css?v=1.0" />
 </head>
@@ -4224,37 +4174,6 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
   <script src="../assets/js/admin.js?v=1.0"></script>
   <!-- Chart.js Config & Modal Helpers -->
   <script>
-  function generateRandomPassword() {
-    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$%';
-    let pwd = 'Uth@';
-    for (let i = 0; i < 6; i++) {
-      pwd += chars.charAt(Math.floor(Math.random() * chars.length));
-    }
-    return pwd;
-  }
-
-  function openResetPasswordModal(userId, username, fullName) {
-    document.getElementById('resetPwdUserId').value = userId;
-    document.getElementById('resetPwdUsername').textContent = username + (fullName ? ' (' + fullName + ')' : '');
-    document.getElementById('resetPwdInput').value = generateRandomPassword();
-    new bootstrap.Modal(document.getElementById('modalResetUserPassword')).show();
-  }
-
-  function openChangeRoleModal(userId, username, currentRole) {
-    document.getElementById('changeRoleUserId').value = userId;
-    document.getElementById('changeRoleUsername').textContent = username;
-    document.getElementById('changeRoleSelect').value = currentRole;
-    new bootstrap.Modal(document.getElementById('modalChangeUserRole')).show();
-  }
-
-  function openApproveResetModal(reqId, userId, username, fullName, email) {
-    document.getElementById('appReqId').value = reqId;
-    document.getElementById('appReqUsername').textContent = username + (fullName ? ' (' + fullName + ')' : '');
-    document.getElementById('appReqEmail').textContent = email;
-    document.getElementById('appReqPassword').value = generateRandomPassword();
-    new bootstrap.Modal(document.getElementById('modalApproveResetRequest')).show();
-  }
-
   document.addEventListener('DOMContentLoaded', () => {
     const labels = <?= json_encode(array_column($analyticsData, 'name')) ?>;
     const uptimes = <?= json_encode(array_column($analyticsData, 'uptime_pct')) ?>;

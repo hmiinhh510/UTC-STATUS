@@ -2,6 +2,80 @@
  * UTH STATUS – Admin Dashboard UI & Filter Helpers
  */
 
+function applyUtcTheme(theme) {
+  const isDark = theme === 'dark';
+  document.documentElement.setAttribute('data-theme', theme);
+  document.documentElement.setAttribute('data-bs-theme', theme);
+  if (document.body) {
+    document.body.setAttribute('data-theme', theme);
+    document.body.setAttribute('data-bs-theme', theme);
+  }
+  try {
+    localStorage.setItem('utc_theme', theme);
+  } catch (error) {}
+
+  document.querySelectorAll('.utc-theme-switch-checkbox, #adminThemeSwitchCheckbox, #themeSwitchCheckbox').forEach(cb => {
+    cb.checked = isDark;
+  });
+  document.querySelectorAll('#iconThemeToggle, .icon-theme-toggle').forEach(icon => {
+    icon.className = isDark ? 'fa-solid fa-sun text-warning' : 'fa-regular fa-moon';
+    if (icon.parentElement) {
+      icon.parentElement.setAttribute('title', isDark ? 'Chuyển sang Giao diện Sáng (Light Mode)' : 'Chuyển sang Giao diện Tối (Dark Mode)');
+    }
+  });
+  if (window.__utcStatusPieChart?.data?.datasets[0]) {
+    window.__utcStatusPieChart.data.datasets[0].borderColor = isDark ? '#1e293b' : '#ffffff';
+    window.__utcStatusPieChart.update('none');
+  }
+}
+
+function toggleUtcTheme(forcedTheme) {
+  const current = document.documentElement.getAttribute('data-theme') || 'light';
+  const next = typeof forcedTheme === 'string' ? forcedTheme : (current === 'dark' ? 'light' : 'dark');
+  applyUtcTheme(next);
+}
+
+function generateRandomPassword() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$%';
+  let password = 'Uth@';
+  for (let i = 0; i < 6; i++) {
+    password += chars.charAt(Math.floor(Math.random() * chars.length));
+  }
+  return password;
+}
+
+function openResetPasswordModal(userId, username, fullName) {
+  document.getElementById('resetPwdUserId').value = userId;
+  document.getElementById('resetPwdUsername').textContent = username + (fullName ? ' (' + fullName + ')' : '');
+  document.getElementById('resetPwdInput').value = generateRandomPassword();
+  new bootstrap.Modal(document.getElementById('modalResetUserPassword')).show();
+}
+
+function openChangeRoleModal(userId, username, currentRole) {
+  document.getElementById('changeRoleUserId').value = userId;
+  document.getElementById('changeRoleUsername').textContent = username;
+  document.getElementById('changeRoleSelect').value = currentRole;
+  new bootstrap.Modal(document.getElementById('modalChangeUserRole')).show();
+}
+
+function openApproveResetModal(reqId, userId, username, fullName, email) {
+  document.getElementById('appReqId').value = reqId;
+  document.getElementById('appReqUsername').textContent = username + (fullName ? ' (' + fullName + ')' : '');
+  document.getElementById('appReqEmail').textContent = email;
+  document.getElementById('appReqPassword').value = generateRandomPassword();
+  new bootstrap.Modal(document.getElementById('modalApproveResetRequest')).show();
+}
+
+(function initAdminThemeFromStorage() {
+  let saved = 'light';
+  try {
+    saved = localStorage.getItem('utc_theme') || 'light';
+  } catch (error) {}
+  document.documentElement.setAttribute('data-theme', saved);
+  document.documentElement.setAttribute('data-bs-theme', saved);
+  document.addEventListener('DOMContentLoaded', () => applyUtcTheme(saved));
+})();
+
 // ── Navigation & Deep-Link Hash Tabs ─────────────────────────
 function switchAdminTab(targetSelector) {
   const aliasMap = {

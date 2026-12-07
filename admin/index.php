@@ -12,7 +12,7 @@ if (!isset($_SESSION['admin_id'])) {
 }
 
 // Chặn tài khoản Sinh viên vào trang Quản trị:
-if (($_SESSION['admin_role'] ?? '') === 'student') {
+if (($_SESSION['admin_role'] ?? '') !== 'admin') {
     header('Location: ../index.php');
     exit;
 }
@@ -28,7 +28,7 @@ $pdo->exec("SET NAMES utf8mb4");
 
 $adminId   = (int) $_SESSION['admin_id'];
 $adminName = $_SESSION['admin_name'] ?? 'Administrator';
-$adminRole = $_SESSION['admin_role'] ?? 'editor'; // 'admin' or 'editor'
+$adminRole = $_SESSION['admin_role'] ?? 'admin'; // 'admin'
 
 $accountStmt = $pdo->prepare('SELECT status FROM users WHERE id = :id LIMIT 1');
 $accountStmt->execute([':id' => $adminId]);
@@ -155,9 +155,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     // Phân quyền RBAC
     if (!canPerform($action, $adminRole)) {
         logAction($pdo, $adminId, $adminName, 'permission_denied', 'system', null, "Cố gắng thực hiện '{$action}' khi chỉ có quyền {$adminRole}");
-        $roleMsg = $adminRole === 'student'
-            ? 'Truy cập bị từ chối: Tài khoản Sinh viên chỉ có quyền tra cứu thông tin và lịch dịch vụ, không được thay đổi dữ liệu.'
-            : 'Truy cập bị từ chối: Tài khoản của bạn mang vai trò Editor, không có quyền thực hiện thao tác này. Cần quyền Quản trị viên (Admin).';
+        $roleMsg = 'Truy cập bị từ chối: Tài khoản của bạn không có quyền quản trị (Admin) để thực hiện thao tác này.';
         setFlash('danger', $roleMsg);
         header('Location: index.php');
         exit;
@@ -967,7 +965,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                     setFlash('danger', 'Mật khẩu phải có tối thiểu 6 ký tự để đảm bảo an toàn.');
                     break;
                 }
-                if (!in_array($newRole, ['admin', 'editor', 'student'], true)) {
+                if (!in_array($newRole, ['admin', 'student'], true)) {
                     $newRole = 'student';
                 }
 
@@ -1028,7 +1026,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 $targetUserId = (int)($_POST['user_id'] ?? 0);
                 $targetRole   = trim($_POST['role'] ?? '');
 
-                if ($targetUserId <= 0 || !in_array($targetRole, ['admin', 'editor', 'student'], true)) {
+                if ($targetUserId <= 0 || !in_array($targetRole, ['admin', 'student'], true)) {
                     setFlash('danger', 'Dữ liệu vai trò không hợp lệ.');
                     break;
                 }
@@ -1712,8 +1710,6 @@ $aiSettings = loadAiSettings();
           <div>
             <?php if ($adminRole === 'admin'): ?>
               <span class="badge-role-admin">ADMINISTRATOR</span>
-            <?php elseif ($adminRole === 'editor'): ?>
-              <span class="badge-role-editor">EDITOR (Biên tập viên)</span>
             <?php else: ?>
               <span class="badge bg-info-subtle text-info-emphasis fw-700 px-2 py-1 rounded border border-info-subtle" style="font-size:0.75rem">
                 <i class="fa-solid fa-graduation-cap me-1"></i>SINH VIÊN (Chế độ xem)
@@ -1749,13 +1745,8 @@ $aiSettings = loadAiSettings();
       </div>
     <?php endif; ?>
 
-    <!-- Thông báo phân quyền Editor hoặc Sinh viên nếu áp dụng -->
-    <?php if ($adminRole === 'editor'): ?>
-      <div class="alert alert-warning py-2 px-3 small d-flex align-items-center gap-2 mb-4">
-        <i class="fa-solid fa-shield-halved"></i>
-        <span>Bạn đang đăng nhập với vai trò <strong>Biên tập viên (Editor)</strong>. Bạn có quyền cập nhật trạng thái sự cố, lịch bảo trì và đổi trạng thái dịch vụ. Chức năng xóa dịch vụ và quản trị phân nhóm chỉ dành cho <strong>Quản trị viên (Admin)</strong>.</span>
-      </div>
-    <?php elseif ($adminRole === 'student'): ?>
+    <!-- Thông báo phân quyền Sinh viên nếu áp dụng -->
+    <?php if ($adminRole === 'student'): ?>
       <div class="alert alert-info py-2 px-3 small d-flex align-items-center gap-2 mb-4">
         <i class="fa-solid fa-graduation-cap fs-5 text-teal me-1"></i>
         <span>Chào mừng bạn đến với Cổng theo dõi dịch vụ UTH dành cho <strong>Sinh viên</strong>. Bạn đang xem ở chế độ tra cứu: theo dõi trạng thái các dịch vụ CNTT, lịch bảo trì sắp tới, tiến độ xử lý sự cố và báo cáo độ khả dụng (Uptime SLA).</span>
@@ -3188,7 +3179,6 @@ $aiSettings = loadAiSettings();
                   <select id="userRoleFilter" class="form-select form-select-sm" onchange="filterUsersTable()">
                     <option value="all">-- Tất cả vai trò --</option>
                     <option value="admin">Admin</option>
-                    <option value="editor">Editor</option>
                     <option value="student">Sinh viên (Student)</option>
                   </select>
                 </div>
@@ -3231,8 +3221,6 @@ $aiSettings = loadAiSettings();
                         <td>
                           <?php if ($u['role'] === 'student'): ?>
                             <span class="badge bg-teal-soft text-teal border border-teal-subtle"><i class="fa-solid fa-user-graduate me-1"></i>Sinh viên</span>
-                          <?php elseif ($u['role'] === 'editor'): ?>
-                            <span class="badge bg-warning-subtle text-warning border border-warning-subtle"><i class="fa-solid fa-user-pen me-1"></i>Editor</span>
                           <?php else: ?>
                             <span class="badge bg-danger-subtle text-danger border border-danger-subtle"><i class="fa-solid fa-shield-halved me-1"></i>Admin</span>
                           <?php endif; ?>
@@ -4158,7 +4146,6 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
               <label class="form-label small fw-600">Phân quyền vai trò <span class="text-danger">*</span></label>
               <select name="role" class="form-select" required>
                 <option value="student" selected>Sinh viên (student) - Chỉ xem lịch dịch vụ</option>
-                <option value="editor">Biên tập viên (editor) - Vận hành sự cố & bảo trì</option>
                 <option value="admin">Quản trị viên (admin) - Toàn quyền hệ thống</option>
               </select>
             </div>
@@ -4236,7 +4223,6 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
               <label class="form-label small fw-600">Chọn vai trò mới</label>
               <select id="changeRoleSelect" name="role" class="form-select">
                 <option value="student">Sinh viên (student) - Chỉ xem lịch dịch vụ ngoài trang chủ</option>
-                <option value="editor">Biên tập viên (editor) - Cập nhật sự cố, lịch bảo trì</option>
                 <option value="admin">Quản trị viên (admin) - Toàn quyền quản trị hệ thống</option>
               </select>
             </div>

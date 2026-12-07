@@ -174,11 +174,11 @@ if ($method === 'POST') {
     $userId   = $_SESSION['admin_id'] ?? $_SESSION['user_id'] ?? 0;
     $userName = $_SESSION['admin_name'] ?? $_SESSION['user_name'] ?? 'Quản trị viên';
 
-    if (!in_array($userRole, ['admin', 'editor'], true)) {
+    if ($userRole !== 'admin') {
         http_response_code(403);
         echo json_encode([
             'success' => false,
-            'error'   => 'Chỉ Quản trị viên (Admin) hoặc Biên tập viên (Editor) mới có quyền xử lý hàng đợi sự cố.'
+            'error'   => 'Chỉ Quản trị viên (Admin) mới có quyền xử lý hàng đợi sự cố.'
         ], JSON_UNESCAPED_UNICODE);
         exit;
     }

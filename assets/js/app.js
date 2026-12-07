@@ -1515,7 +1515,7 @@ async function openServiceDetailModal(serviceId) {
     // ── 5. Footer Quick Actions (Theo phân quyền người dùng) ──
     if (footerEl) {
       const userRole = window.CURRENT_USER_ROLE || 'student';
-      const isPrivileged = ['admin', 'editor'].includes(userRole);
+      const isPrivileged = userRole === 'admin';
 
       if (isPrivileged) {
         footerEl.innerHTML = `

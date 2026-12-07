@@ -9,7 +9,7 @@ if (!isset($_SESSION['admin_id'])) {
   exit;
 }
 
-if (($_SESSION['admin_role'] ?? '') === 'student') {
+if (($_SESSION['admin_role'] ?? '') !== 'admin') {
   header('Location: ../index.php');
   exit;
 }
@@ -71,14 +71,14 @@ $linksData = [
       [
         'name' => 'Trang Đăng Nhập Quản Trị (Login)',
         'path' => '/admin/login.php',
-        'desc' => 'Xác thực tài khoản Admin/Editor, chống Brute-force, ghi nhớ đăng nhập và kiểm tra CSRF token.',
+        'desc' => 'Xác thực tài khoản Quản trị viên (Admin) & Sinh viên, chống Brute-force, ghi nhớ đăng nhập và kiểm tra CSRF token.',
         'method' => 'GET/POST',
         'target' => '_self'
       ],
       [
         'name' => 'Trang Đăng Ký Tài Khoản (Register)',
         'path' => '/admin/register.php',
-        'desc' => 'Đăng ký tài khoản Biên tập viên (Editor) mới với thanh đo độ mạnh mật khẩu và bảo mật CSRF.',
+        'desc' => 'Đăng ký tài khoản mới với thanh đo độ mạnh mật khẩu và bảo mật CSRF.',
         'method' => 'GET/POST',
         'target' => '_self'
       ],
@@ -365,9 +365,7 @@ $linksData = [
         </div>
         <div class="small text-muted">
           Quản trị viên (Admin): <code class="text-danger fw-600">admin</code> / <code
-            class="text-danger fw-600">Admin@123</code> &bull;
-          Biên tập viên (Editor): <code class="text-primary fw-600">editor</code> / <code
-            class="text-primary fw-600">Editor@123</code>
+            class="text-danger fw-600">Admin@123</code>
         </div>
       </div>
       <div class="text-muted small">

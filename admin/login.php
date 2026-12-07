@@ -1031,17 +1031,13 @@ unset($_SESSION['flash']);
         <!-- Quick Test Account Helper -->
         <div class="testing-box">
           <div class="fw-700 text-secondary mb-2 d-flex align-items-center justify-content-between">
-            <span><i class="fa-solid fa-vial-circle-check text-success me-1"></i> Tài khoản kiểm thử 3 vai trò:</span>
+            <span><i class="fa-solid fa-vial-circle-check text-success me-1"></i> Tài khoản kiểm thử hệ thống:</span>
             <span class="badge bg-light text-muted border">Nhấp để điền</span>
           </div>
           <div class="d-flex flex-column gap-1">
             <div class="d-flex justify-content-between align-items-center">
               <div>&bull; <strong>Sinh viên:</strong> <code>sinhvien</code> / <code>SinhVien@123</code></div>
               <button type="button" class="testing-pill" onclick="autofillLogin('sinhvien', 'SinhVien@123')">Điền Sinh viên</button>
-            </div>
-            <div class="d-flex justify-content-between align-items-center">
-              <div>&bull; <strong>Editor:</strong> <code>editor</code> / <code>Editor@123</code></div>
-              <button type="button" class="testing-pill" onclick="autofillLogin('editor', 'Editor@123')">Điền Editor</button>
             </div>
             <div class="d-flex justify-content-between align-items-center">
               <div>&bull; <strong>Admin:</strong> <code>admin</code> / <code>Admin@123</code></div>

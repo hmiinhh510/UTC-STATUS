@@ -35,8 +35,8 @@ class AdminLinksTest extends TestCase {
 
     public function testLinksPageRendersForAuthenticatedStaff(): void {
         $response = $this->callEndpoint('admin/links.php', [], [], [
-            'admin_id' => 7,
-            'admin_role' => 'editor',
+            'admin_id' => 1,
+            'admin_role' => 'admin',
         ]);
 
         $this->assertStringContainsString('Admin Control Panel', $response['stdout']);
@@ -44,8 +44,8 @@ class AdminLinksTest extends TestCase {
 
     public function testLinksPageUsesUthBrandingAndIncludesFifoAndAiLinks(): void {
         $response = $this->callEndpoint('admin/links.php', [], [], [
-            'admin_id' => 7,
-            'admin_role' => 'editor',
+            'admin_id' => 1,
+            'admin_role' => 'admin',
         ]);
         $html = $response['stdout'];
 

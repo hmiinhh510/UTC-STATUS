@@ -15,7 +15,7 @@ if (!isset($_SESSION['admin_id'])) {
 
 $adminId   = (int) $_SESSION['admin_id'];
 $adminName = $_SESSION['admin_name'] ?? 'Thành viên UTH';
-$adminRole = $_SESSION['admin_role'] ?? 'student'; // 'student', 'editor', 'admin'
+$adminRole = $_SESSION['admin_role'] ?? 'student'; // 'student' or 'admin'
 $flash     = $_SESSION['flash'] ?? null;
 unset($_SESSION['flash']);
 
@@ -78,7 +78,6 @@ $userInitials = mb_strtoupper(
 );
 $roleLabelMap = [
     'admin'   => 'Quản trị viên (Admin)',
-    'editor'  => 'Biên tập viên (Editor)',
     'student' => 'Sinh viên (Student)',
 ];
 $userRoleLabel = $roleLabelMap[$adminRole] ?? 'Thành viên UTH';
@@ -306,7 +305,7 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
 
       <!-- Shortcuts: Khu vực Quản trị -->
       <div class="uth-sidebar-links">
-        <?php if ($adminRole === 'admin' || $adminRole === 'editor'): ?>
+        <?php if ($adminRole === 'admin'): ?>
           <a href="admin/index.php" class="uth-sidebar-link-mini">
             <i class="fa-solid fa-gauge-high text-success"></i>
             <span>Khu vực Quản trị</span>
@@ -410,7 +409,7 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
                 <div class="fw-700 text-dark"><?= htmlspecialchars($adminName) ?></div>
                 <div class="small text-muted"><?= htmlspecialchars($userRoleLabel) ?></div>
               </li>
-              <?php if ($adminRole === 'admin' || $adminRole === 'editor'): ?>
+              <?php if ($adminRole === 'admin'): ?>
                 <li>
                   <a class="dropdown-item py-2 fw-600 text-success" href="admin/index.php">
                     <i class="fa-solid fa-gauge-high me-2"></i>Khu vực Quản trị
@@ -668,7 +667,7 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
           <strong>UTH STATUS</strong> &bull; Trung tâm CNTT – Trường Đại học Giao thông Vận tải (UTH)
         </div>
         <div class="d-flex align-items-center gap-3">
-          <a href="<?= ($adminRole === 'admin' || $adminRole === 'editor') ? 'admin/index.php' : 'admin/login.php' ?>">
+          <a href="<?= ($adminRole === 'admin') ? 'admin/index.php' : 'admin/login.php' ?>">
             <i class="fa-solid fa-shield-halved me-1"></i>Khu vực Quản trị
           </a>
         </div>
@@ -1148,7 +1147,7 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
           <a class="nav-link text-dark" href="#" onclick="openMaintenancesModal(); return false;"><i
               class="fa-solid fa-screwdriver-wrench me-2 text-warning"></i>Kế hoạch Bảo trì</a>
         </li>
-        <?php if ($adminRole === 'admin' || $adminRole === 'editor'): ?>
+        <?php if ($adminRole === 'admin'): ?>
         <li class="nav-item">
           <a class="nav-link text-dark" href="admin/index.php"><i class="fa-solid fa-gauge-high me-2 text-primary"></i>Trang Quản trị Hệ thống</a>
         </li>

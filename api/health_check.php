@@ -26,8 +26,8 @@ if (!in_array($method, ['GET', 'POST'], true)) {
     jsonOut(405, ['error' => 'Method Not Allowed']);
 }
 
-if (!in_array($_SESSION['admin_role'] ?? '', ['admin', 'editor'], true)) {
-    jsonOut(403, ['error' => 'Chỉ quản trị viên hoặc biên tập viên mới được chạy Health Check.']);
+if (($_SESSION['admin_role'] ?? '') !== 'admin') {
+    jsonOut(403, ['error' => 'Chỉ quản trị viên (Admin) mới được chạy Health Check.']);
 }
 
 if ($method === 'GET' && isset($_GET['auto_update'])) {

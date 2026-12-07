@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS `users` (
     `full_name`  VARCHAR(150) DEFAULT NULL COMMENT 'Họ và tên quản trị viên / biên tập viên',
     `email`      VARCHAR(191) NOT NULL,
     `password`   VARCHAR(255) NOT NULL COMMENT 'Bcrypt hash từ password_hash()',
-    `role`       ENUM('admin','editor','student') NOT NULL DEFAULT 'student',
+    `role`       ENUM('admin','student') NOT NULL DEFAULT 'student',
     `status`     ENUM('active','locked') NOT NULL DEFAULT 'active' COMMENT 'Trạng thái hoạt động tài khoản',
     `reset_token` VARCHAR(100) DEFAULT NULL COMMENT 'Mã xác nhận khôi phục mật khẩu (OTP / Token)',
     `reset_expires_at` DATETIME DEFAULT NULL COMMENT 'Thời hạn của mã xác thực khôi phục',
@@ -297,11 +297,9 @@ CREATE TABLE IF NOT EXISTS `password_reset_requests` (
 
 -- 1. Tài khoản Quản trị:
 -- Admin: admin / Admin@123
--- Editor: editor / Editor@123
 INSERT INTO `users` (`id`, `username`, `email`, `password`, `role`) VALUES
-  (1, 'admin',    'admin@utc.edu.vn',           '$2y$10$OntUUzXIfsOfmaIrPFKl/OWKbf4iGGVIwvbhCUXCrpaRyW3pfa0Za', 'admin'),
-  (2, 'editor',   'editor@utc.edu.vn',          '$2y$10$YEtnDp7QLF0bY/pWsgGwq.93mhHCdEcJHRhjoGtA86NaBTs8Tqbsm', 'editor'),
-  (3, 'sinhvien', 'sinhvien@student.utc.edu.vn', '$2y$10$3dwNwYhjxnlelwT.c7QyGeFqKPNk.rE7WglE.CiSMgyQya8tFdMLO', 'student')
+  (1, 'admin',    'admin@uth.edu.vn',           '$2y$10$OntUUzXIfsOfmaIrPFKl/OWKbf4iGGVIwvbhCUXCrpaRyW3pfa0Za', 'admin'),
+  (3, 'sinhvien', 'sinhvien@student.uth.edu.vn', '$2y$10$3dwNwYhjxnlelwT.c7QyGeFqKPNk.rE7WglE.CiSMgyQya8tFdMLO', 'student')
   ON DUPLICATE KEY UPDATE `id` = `id`;
 
 -- 2. Nhóm Dịch Vụ

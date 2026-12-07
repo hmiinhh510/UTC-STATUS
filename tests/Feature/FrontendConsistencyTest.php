@@ -116,7 +116,6 @@ class FrontendConsistencyTest extends TestCase {
     public function testPreRenderedMetricsConsistencyAcrossAllThreeRoles(): void {
         $roles = [
             'admin'   => ['admin_id' => 1, 'admin_name' => 'Admin User', 'admin_role' => 'admin'],
-            'editor'  => ['admin_id' => 2, 'admin_name' => 'Editor User', 'admin_role' => 'editor'],
             'student' => ['admin_id' => 8, 'admin_name' => 'Nguyễn Minh Ngọc', 'admin_role' => 'student'],
         ];
 
@@ -141,7 +140,7 @@ class FrontendConsistencyTest extends TestCase {
             ];
         }
 
-        // Kiểm tra tính nhất quán 100% giữa Admin, Editor và Student
+        // Kiểm tra tính nhất quán 100% giữa Admin và Student
         $this->assertEquals(
             $capturedData['admin']['incidents'],
             $capturedData['student']['incidents'],
@@ -152,18 +151,6 @@ class FrontendConsistencyTest extends TestCase {
             $capturedData['admin']['maintenances'],
             $capturedData['student']['maintenances'],
             'Số bảo trì hiển thị cho Admin và Student phải hoàn toàn giống nhau'
-        );
-
-        $this->assertEquals(
-            $capturedData['editor']['incidents'],
-            $capturedData['student']['incidents'],
-            'Số sự cố hiển thị cho Editor và Student phải hoàn toàn giống nhau'
-        );
-
-        $this->assertEquals(
-            $capturedData['editor']['maintenances'],
-            $capturedData['student']['maintenances'],
-            'Số bảo trì hiển thị cho Editor và Student phải hoàn toàn giống nhau'
         );
     }
 

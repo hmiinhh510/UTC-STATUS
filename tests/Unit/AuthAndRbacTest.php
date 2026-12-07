@@ -41,51 +41,6 @@ class AuthAndRbacTest extends TestCase {
         }
     }
 
-    public function testEditorRoleHasOperationalPermissions(): void {
-        $allowedActions = [
-            'quick_status',
-            'create_incident',
-            'update_incident',
-            'add_incident_update',
-            'resolve_incident',
-            'create_maintenance',
-            'update_maintenance_status',
-            'run_health_check',
-            'update_fifo_incident',
-            'update_own_profile',
-            'change_own_password'
-        ];
-
-        foreach ($allowedActions as $action) {
-            $this->assertTrue(
-                canPerform($action, ROLE_EDITOR),
-                "Editor phải được phép thực hiện: {$action}"
-            );
-        }
-    }
-
-    public function testEditorRoleIsBlockedFromSensitiveActions(): void {
-        $forbiddenActions = [
-            'delete_service',
-            'delete_group',
-            'delete_maintenance',
-            'create_user',
-            'delete_user',
-            'change_user_status',
-            'assign_role',
-            'send_test_notification',
-            'drop_table',
-            'reset_database'
-        ];
-
-        foreach ($forbiddenActions as $action) {
-            $this->assertFalse(
-                canPerform($action, ROLE_EDITOR),
-                "Editor KHÔNG được phép thực hiện hành động nhạy cảm: {$action}"
-            );
-        }
-    }
-
     public function testStudentRoleIsBlockedFromAllAdministrativeActions(): void {
         $actions = [
             'quick_status',

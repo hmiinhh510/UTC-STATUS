@@ -17,7 +17,7 @@ Hệ thống theo dõi trạng thái hoạt động theo thời gian thực (Sta
 | Vai trò | Tên đăng nhập | Mật khẩu mặc định | Quyền hạn |
 | :--- | :--- | :--- | :--- |
 | **Quản trị viên (Admin)** | `admin` | `Admin@123` | Toàn quyền: Thêm/Sửa/Xóa Dịch vụ & Nhóm, Quản lý Sự cố & Bảo trì, Health Check, Xem Nhật ký Audit |
-| **Biên tập viên (Editor)**| `editor` | `Editor@123` | Thao tác vận hành: Đổi trạng thái nhanh, Cập nhật sự cố & lịch bảo trì, Chạy Health Check. *(Bị chặn xóa dịch vụ/nhóm)* |
+| **Sinh viên (Student)** | `sinhvien` | `SinhVien@123` | Tra cứu trạng thái dịch vụ, xem lịch bảo trì và gửi báo cáo sự cố |
 
 > Đổi các mật khẩu mẫu ngay sau khi cài đặt và không dùng tài khoản mặc định trên hệ thống công khai.
 
@@ -107,7 +107,7 @@ UTH-STATUS/
    - Bảo trì: `http://localhost/UTH-STATUS/api/maintenances.php`
    - Chi tiết Uptime 90 ngày: `http://localhost/UTH-STATUS/api/uptime.php?service_id=2`
    - Health Check (đọc): `GET http://localhost/UTH-STATUS/api/health_check.php`
-   - Health Check (cập nhật trạng thái): `POST` kèm session, CSRF header `X-CSRF-Token` và vai trò admin/editor.
+   - Health Check (cập nhật trạng thái): `POST` kèm session, CSRF header `X-CSRF-Token` và vai trò admin.
 
 
 4. **Cổng Xác Thực Quản Trị & Vận Hành (Auth System):**

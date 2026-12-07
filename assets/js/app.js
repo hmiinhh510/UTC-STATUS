@@ -35,13 +35,11 @@ document.addEventListener('DOMContentLoaded', () => {
     'modalIncidentsDetail',
     'modalMaintenancesDetail',
     'modalDayEvents',
-    'modalJsonData',
     'modalSubscribe',
     'modalRealtimeOverview',
     'modalUptimeHistory',
     'modalUserReport',
     'modalCommander',
-    'modalHealthChecks',
     'modalCreateIncidentQuick',
     'modalCreateMaintenanceQuick'
   ].forEach(id => {
@@ -60,11 +58,6 @@ document.addEventListener('DOMContentLoaded', () => {
   startCountdown();
 
   // Attach Header & Quick Actions
-  document.getElementById('btnJsonData')?.addEventListener('click', (e) => {
-    e.preventDefault();
-    openJsonModal();
-  });
-
   document.getElementById('btnNavCalendar')?.addEventListener('click', (e) => {
     e.preventDefault();
     openMaintenancesModal();
@@ -106,7 +99,87 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Theme Switcher
   initThemeSwitcher();
+
+  // Modern Sidebar Drawer (Mobile) & Live Search Filter & Flash Toast
+  initModernSidebarDrawer();
+  initServiceSearchFilter();
+
+  const flashToast = document.getElementById('uthFlashToast');
+  if (flashToast) {
+    setTimeout(() => {
+      flashToast.style.transition = 'opacity 0.35s ease, transform 0.35s ease';
+      flashToast.style.opacity = '0';
+      flashToast.style.transform = 'translateY(-8px)';
+      setTimeout(() => flashToast.remove(), 380);
+    }, 6000);
+  }
 });
+
+function initModernSidebarDrawer() {
+  const sidebar = document.getElementById('uthSidebar');
+  const backdrop = document.getElementById('uthSidebarBackdrop');
+  const openBtn = document.getElementById('btnMobileSidebar');
+  const closeBtn = document.getElementById('btnCloseSidebar');
+
+  if (!sidebar || !backdrop) return;
+
+  const openDrawer = () => {
+    sidebar.classList.add('is-open');
+    backdrop.classList.add('show');
+    document.body.style.overflow = 'hidden';
+  };
+  const closeDrawer = () => {
+    sidebar.classList.remove('is-open');
+    backdrop.classList.remove('show');
+    document.body.style.overflow = '';
+  };
+
+  openBtn?.addEventListener('click', openDrawer);
+  closeBtn?.addEventListener('click', closeDrawer);
+  backdrop.addEventListener('click', closeDrawer);
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && sidebar.classList.contains('is-open')) {
+      closeDrawer();
+    }
+  });
+
+  window.closeUthSidebarDrawer = closeDrawer;
+}
+
+function handleSidebarFeature(featureId, btnEl) {
+  document.querySelectorAll('.uth-sidebar-nav .uth-nav-item').forEach(el => {
+    el.classList.remove('active');
+  });
+  if (btnEl) btnEl.classList.add('active');
+  if (typeof window.closeUthSidebarDrawer === 'function') {
+    window.closeUthSidebarDrawer();
+  }
+  handleFeatureAction(featureId);
+}
+window.handleSidebarFeature = handleSidebarFeature;
+
+function initServiceSearchFilter() {
+  const input = document.getElementById('serviceSearchInput');
+  const clearBtn = document.getElementById('btnClearSearch');
+  if (!input) return;
+
+  const syncSearch = () => {
+    const q = input.value.trim();
+    if (clearBtn) {
+      clearBtn.classList.toggle('visible', q.length > 0);
+    }
+    if (systemData && Array.isArray(systemData.services)) {
+      renderLiveServicesList(systemData.services, q);
+    }
+  };
+
+  input.addEventListener('input', syncSearch);
+  clearBtn?.addEventListener('click', () => {
+    input.value = '';
+    syncSearch();
+    input.focus();
+  });
+}
 
 // ══════════════════════════════════════════════════════════════
 //  DATA FETCHING
@@ -118,20 +191,27 @@ async function loadStatusData() {
     const data = await res.json();
     systemData = data;
 
-    renderDonutChart(data.summary.operational_count, data.summary.total_services);
+    renderDonutChart(data.summary.operational_count, data.summary.total_services, data.summary.avg_uptime_90d);
+    renderUptimeSparkline(data.summary.uptime_sparkline);
     renderStatusSummary(data);
     renderMetricCards(data);
     renderCalendar();
 
-    // Render Status Page Feature Ecosystem (Refactored Datadog/Atlassian Modules)
+    // Render Live Services List (with active search query if any)
+    const searchQuery = document.getElementById('serviceSearchInput')?.value?.trim() || '';
+    renderLiveServicesList(data.services || [], searchQuery);
+
+    // Render Status Page Feature Ecosystem & Sidebar Badges
     updateFeatureStatuses(data);
+    updateSidebarBadges(data);
     renderFeatureEcosystem(STATUS_PAGE_FEATURES);
 
     // Update time
     const now = new Date();
     const hh = String(now.getHours()).padStart(2, '0');
     const mm = String(now.getMinutes()).padStart(2, '0');
-    document.getElementById('statUpdatedTime').textContent = `${hh}:${mm}`;
+    const updatedEl = document.getElementById('statUpdatedTime');
+    if (updatedEl) updatedEl.textContent = `${hh}:${mm}`;
 
   } catch (err) {
     console.error('Fetch status error:', err);
@@ -139,23 +219,173 @@ async function loadStatusData() {
 }
 
 // ══════════════════════════════════════════════════════════════
-//  RENDER DONUT CHART (SVG)
+//  RENDER DONUT CHART (DUAL-RING SVG) & SPARKLINE
 // ══════════════════════════════════════════════════════════════
-function renderDonutChart(operational, total) {
+function renderDonutChart(operational, total, avgUptime = 99.9) {
   const ratioEl = document.getElementById('donutRatio');
   const pathEl  = document.getElementById('donutValuePath');
+  const outerEl = document.getElementById('donutOuterPath');
 
   if (ratioEl) ratioEl.textContent = `${operational}/${total}`;
 
   if (pathEl) {
-    // Circumference = 2 * PI * r = 2 * 3.14159 * 40 = 251.32
-    const circumference = 251.32;
-    const pct = total > 0 ? (operational / total) : 1;
-    const strokeDash = pct * circumference;
-    pathEl.style.strokeDasharray = `${strokeDash} ${circumference}`;
+    // Inner circle r=32 => circumference = 2 * PI * 32 = 201.06
+    const innerCircumference = 201.06;
+    const pct = total > 0 ? Math.max(0, Math.min(1, operational / total)) : 1;
+    pathEl.setAttribute('stroke-dasharray', String(innerCircumference));
+    pathEl.style.strokeDashoffset = String((innerCircumference * (1 - pct)).toFixed(2));
+  }
 
-    // Luôn giữ cung tròn màu xanh ngọc lục bảo (Emerald Green) đồng bộ nhận diện thương hiệu UTH
-    pathEl.style.stroke = 'var(--green-emerald)';
+  if (outerEl) {
+    // Outer circle r=42 => circumference = 2 * PI * 42 = 263.89
+    const outerCircumference = 263.89;
+    const upPct = Math.max(0, Math.min(1, (parseFloat(avgUptime) || 100) / 100));
+    outerEl.setAttribute('stroke-dasharray', String(outerCircumference));
+    outerEl.style.strokeDashoffset = String((outerCircumference * (1 - upPct)).toFixed(2));
+  }
+}
+
+function renderUptimeSparkline(points) {
+  const lineEl = document.getElementById('uptimeSparkLine');
+  const areaEl = document.getElementById('uptimeSparkArea');
+  if (!lineEl || !areaEl || !Array.isArray(points) || points.length < 2) return;
+
+  const width = 220;
+  const height = 44;
+  const padTop = 6;
+  const padBottom = 6;
+  const minVal = Math.min(...points, 97.5);
+  const maxVal = 100;
+  const range = Math.max(0.5, maxVal - minVal);
+
+  const coords = points.map((val, idx) => {
+    const x = (idx / (points.length - 1)) * width;
+    const norm = (val - minVal) / range;
+    const y = (height - padBottom) - norm * (height - padTop - padBottom);
+    return [x.toFixed(1), y.toFixed(1)];
+  });
+
+  const lineD = coords.map((pt, i) => `${i === 0 ? 'M' : 'L'}${pt[0]},${pt[1]}`).join(' ');
+  const areaD = `${lineD} L${width},${height} L0,${height} Z`;
+
+  lineEl.setAttribute('d', lineD);
+  areaEl.setAttribute('d', areaD);
+}
+
+// ══════════════════════════════════════════════════════════════
+//  RENDER LIVE SERVICES LIST (BETTERSTACK / LINEAR STYLE)
+// ══════════════════════════════════════════════════════════════
+function renderLiveServicesList(services, searchQuery = '') {
+  const container = document.getElementById('liveServicesList');
+  const countBadge = document.getElementById('liveServicesCountBadge');
+  if (!container) return;
+
+  const q = (searchQuery || '').toLowerCase();
+  const filtered = q
+    ? services.filter(s => {
+        const hay = `${s.name || ''} ${s.group_name || ''} ${s.description || ''} ${s.status_label || ''}`.toLowerCase();
+        return hay.includes(q);
+      })
+    : services;
+
+  if (countBadge) {
+    countBadge.textContent = q
+      ? `${filtered.length}/${services.length} dịch vụ`
+      : `${services.length} dịch vụ`;
+  }
+
+  if (!filtered.length) {
+    container.innerHTML = `
+      <div class="uth-services-empty">
+        <i class="fa-solid fa-magnifying-glass mb-2 d-block fs-4 opacity-50"></i>
+        Không tìm thấy dịch vụ nào khớp với "<strong>${escHtml(searchQuery)}</strong>".
+      </div>`;
+    return;
+  }
+
+  container.innerHTML = filtered.map(svc => {
+    const st = svc.status || 'operational';
+    let pillCls = 'is-operational';
+    let pillText = 'Hoạt động';
+    if (st === 'major_outage' || st === 'partial_outage') {
+      pillCls = 'is-outage';
+      pillText = 'Đang gặp sự cố';
+    } else if (st === 'maintenance') {
+      pillCls = 'is-maintenance';
+      pillText = 'Đang bảo trì';
+    } else if (st === 'degraded') {
+      pillCls = 'is-degraded';
+      pillText = 'Hiệu năng giảm';
+    }
+
+    const bars = Array.isArray(svc.uptime_bars) && svc.uptime_bars.length
+      ? svc.uptime_bars
+      : Array.from({ length: 45 }, (_, idx) => ({
+          date: '',
+          pct: (idx === 44 && pillCls === 'is-outage') ? 85 : ((idx === 44 && pillCls !== 'is-operational') ? 96 : 100),
+          inc: 0
+        }));
+
+    const barsHtml = bars.map(b => {
+      const pct = typeof b.pct === 'number' ? b.pct : parseFloat(b.pct || 100);
+      let bCls = '';
+      if (pct < 95) bCls = 'is-outage';
+      else if (pct < 99.5 || (b.inc && b.inc > 0)) bCls = 'is-degraded';
+      const tip = b.date ? `${b.date}: ${pct.toFixed(2)}% uptime` : `${pct.toFixed(2)}% uptime`;
+      return `<span class="uth-uptime-bar ${bCls}" title="${escHtml(tip)}"></span>`;
+    }).join('');
+
+    return `
+      <div class="uth-service-row" role="button" tabindex="0" onclick="openServiceDetailModal(${svc.id})">
+        <div class="uth-service-left">
+          <div class="uth-service-name-line">
+            <span class="uth-service-mini-icon">
+              <i class="fa-solid ${escHtml(svc.icon || 'fa-server')}"></i>
+            </span>
+            <div>
+              <div class="uth-service-name">${escHtml(svc.name)}</div>
+              ${svc.group_name ? `<div class="uth-service-group-tag">${escHtml(svc.group_name)}</div>` : ''}
+            </div>
+          </div>
+          <span class="uth-status-pill ${pillCls}">${pillText}</span>
+        </div>
+        <div class="uth-service-right">
+          <div class="uth-timeline-labels">
+            <span>Lịch sử hoạt động</span>
+            <span>90 ngày</span>
+          </div>
+          <div class="uth-uptime-bars" aria-label="Lịch sử uptime 90 ngày">${barsHtml}</div>
+        </div>
+      </div>`;
+  }).join('');
+}
+
+function updateSidebarBadges(data) {
+  if (!data || !data.summary) return;
+  const s = data.summary;
+
+  const rtDot = document.getElementById('sidebarBadge-realtime-monitoring');
+  if (rtDot) {
+    rtDot.style.backgroundColor = s.outage_count > 0 ? '#EF4444' : (s.degraded_count > 0 ? '#F59E0B' : '#10B981');
+  }
+
+  const upBadge = document.getElementById('sidebarBadge-uptime-history');
+  if (upBadge && s.avg_uptime_90d !== undefined) {
+    upBadge.textContent = `${s.avg_uptime_90d}%`;
+  }
+
+  const maintBadge = document.getElementById('sidebarBadge-scheduled-maintenance');
+  if (maintBadge) {
+    const cnt = s.upcoming_maintenances_count || 0;
+    maintBadge.textContent = cnt;
+    maintBadge.className = `uth-nav-badge ${cnt > 0 ? 'is-warning' : 'd-none'}`;
+  }
+
+  const cmdBadge = document.getElementById('sidebarBadge-admin-commander');
+  if (cmdBadge) {
+    const cnt = s.active_incidents_count || 0;
+    cmdBadge.textContent = cnt;
+    cmdBadge.className = `uth-nav-badge ${cnt > 0 ? 'is-danger' : 'd-none'}`;
   }
 }
 
@@ -164,19 +394,31 @@ function renderDonutChart(operational, total) {
 // ══════════════════════════════════════════════════════════════
 function renderStatusSummary(data) {
   const overallMsg = document.getElementById('statGeneralMsg');
+  const overallMsgText = document.getElementById('statGeneralMsgText');
   if (overallMsg) {
-    overallMsg.textContent = data.overall.message;
-    overallMsg.className = 'status-stat-val-bold ' + (data.overall.status === 'operational' ? 'green-ok' : 'red-alert');
+    const isOk = data.overall.status === 'operational';
+    overallMsg.className = 'uth-status-live-pill ' + (isOk ? 'green-ok' : 'red-alert');
+    const dot = overallMsg.querySelector('.uth-refresh-dot');
+    if (dot) dot.style.background = isOk ? '#10B981' : '#EF4444';
+    if (overallMsgText) {
+      overallMsgText.textContent = data.overall.message;
+    } else {
+      overallMsg.textContent = data.overall.message;
+    }
   }
 
-  document.getElementById('statTotalServices').textContent = data.summary.total_services;
-  document.getElementById('statOperationalCount').textContent = data.summary.operational_count;
-  document.getElementById('statOutageCount').textContent = data.summary.outage_count + data.summary.degraded_count;
+  const setText = (id, val) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = val;
+  };
 
-  document.getElementById('statAvgUptime').textContent = data.summary.avg_uptime_90d + '%';
-  document.getElementById('statActiveIncidents').textContent = data.summary.active_incidents_count ?? 0;
-  document.getElementById('statUpcomingMaint').textContent = data.summary.scheduled_count !== undefined ? data.summary.scheduled_count : (data.summary.upcoming_maintenances_count ?? 0);
-  document.getElementById('statInProgressMaint').textContent = data.summary.in_progress_count ?? 0;
+  setText('statTotalServices', data.summary.total_services);
+  setText('statOperationalCount', data.summary.operational_count);
+  setText('statOutageCount', data.summary.outage_count + data.summary.degraded_count);
+  setText('statAvgUptime', data.summary.avg_uptime_90d + '%');
+  setText('statActiveIncidents', data.summary.active_incidents_count ?? 0);
+  setText('statUpcomingMaint', data.summary.scheduled_count !== undefined ? data.summary.scheduled_count : (data.summary.upcoming_maintenances_count ?? 0));
+  setText('statInProgressMaint', data.summary.in_progress_count ?? 0);
 }
 
 // ══════════════════════════════════════════════════════════════
@@ -213,7 +455,7 @@ function renderCalendar() {
   const year  = currentCalendarDate.getFullYear();
   const month = currentCalendarDate.getMonth(); // 0-based
 
-  labelEl.textContent = `tháng ${month + 1} ${year}`;
+  labelEl.textContent = `Lịch Tháng ${month + 1} ${year}`;
 
   const firstDayIndex = new Date(year, month, 1).getDay(); // 0 = Sunday
   const daysInMonth   = new Date(year, month + 1, 0).getDate();
@@ -252,18 +494,22 @@ function renderCalendar() {
         if (isToday)   classes += ' is-today';
 
         let dotsHtml = '';
+        let tagHtml = '';
         if (hasIncidents && hasMaints) {
           dotsHtml = '<span class="cal-dot cal-dot-incident"></span><span class="cal-dot cal-dot-maint"></span>';
+          tagHtml = `<span class="uth-cal-tag is-incident">${eventData.incidents} SC · ${eventData.maintenances} BT</span>`;
         } else if (hasIncidents) {
           dotsHtml = '<span class="cal-dot cal-dot-incident"></span>';
+          tagHtml = `<span class="uth-cal-tag is-incident">${eventData.incidents} sự cố</span>`;
         } else if (hasMaints) {
           dotsHtml = '<span class="cal-dot cal-dot-maint"></span>';
+          tagHtml = `<span class="uth-cal-tag is-maint">${eventData.maintenances} bảo trì</span>`;
         }
 
         html += `
           <td class="${classes}" data-date="${dateStr}" onclick="openDayEventsModal('${dateStr}')">
-            ${dayCount}
-            <div class="calendar-dots">${dotsHtml}</div>
+            <span class="uth-cal-day-num">${dayCount}</span>
+            ${hasEvents ? `<div class="uth-cal-events-mini"><div class="uth-cal-dots-row">${dotsHtml}</div>${tagHtml}</div>` : ''}
           </td>`;
         dayCount++;
       } else {
@@ -372,21 +618,6 @@ const STATUS_PAGE_FEATURES = [
     tooltip: 'Chỉ huy sự cố: Điều phối quy trình xử lý và Postmortem',
     actionRoute: '#admin-commander',
     handler: 'openIncidentCommanderModal'
-  },
-  {
-    id: 'health-checks',
-    code: 'HEALTH_CHECK',
-    title: 'Health Checks',
-    subtitle: 'Kiểm tra tự động',
-    description: 'Tích hợp kiểm tra sức khỏe endpoint, database, ping/latency tự động theo chu kỳ.',
-    icon: 'fa-network-wired',
-    iconColor: '#0d9488', // Màu xanh ngọc / teal hạ tầng mạng & API Health Checks
-    status: 'operational',
-    badgeColor: '#22c55e',
-    badgeText: '',
-    tooltip: 'Health Checks: Đo đạc độ trễ HTTP và kiểm tra endpoint live',
-    actionRoute: '#health-checks',
-    handler: 'openHealthChecksModal'
   }
 ];
 
@@ -997,124 +1228,6 @@ function openIncidentCommanderModal() {
 }
 
 // ══════════════════════════════════════════════════════════════
-//  5. MODAL: COMPONENT HEALTH CHECKS (APIS & LIVE PROBE)
-// ══════════════════════════════════════════════════════════════
-function openHealthChecksModal() {
-  const modalEl = document.getElementById('modalHealthChecks');
-  if (!modalEl) return;
-
-  modals['modalHealthChecks'].show();
-  triggerHealthCheckProbe();
-}
-
-async function triggerHealthCheckProbe() {
-  const tbody = document.getElementById('healthProbeTableBody');
-  const btn = document.getElementById('btnRunHealthProbe');
-  const timeEl = document.getElementById('healthCheckLastRun');
-
-  if (!tbody) return;
-
-  if (btn) {
-    btn.disabled = true;
-    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i>Đang quét Endpoints…';
-  }
-
-  tbody.innerHTML = `
-    <tr>
-      <td colspan="5" class="text-center py-4 text-muted">
-        <i class="fa-solid fa-circle-notch fa-spin fa-2x text-info mb-2"></i>
-        <div>Đang gửi HTTP Probe kiểm tra latency và mã phản hồi thực tế...</div>
-      </td>
-    </tr>`;
-
-  try {
-    const res = await fetch('api/health_check.php');
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-    if (!Array.isArray(data.results)) throw new Error('Dữ liệu health check không hợp lệ.');
-    const results = data.results;
-
-    if (timeEl) {
-      timeEl.textContent = `Vừa hoàn thành lúc ${new Date().toLocaleTimeString('vi-VN')}`;
-    }
-
-    if (results.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="5" class="text-center py-3 text-muted">Không có endpoint nào được cấu hình.</td></tr>';
-      return;
-    }
-
-    tbody.innerHTML = results.map(r => {
-      let codeBadge = '';
-      if (r.http_code >= 200 && r.http_code < 400) {
-        codeBadge = `<span class="badge bg-success-subtle text-success border border-success-subtle">${r.http_code} OK</span>`;
-      } else if (r.http_code === 0) {
-        codeBadge = '<span class="badge bg-danger-subtle text-danger border border-danger-subtle">0 No Response</span>';
-      } else {
-        codeBadge = `<span class="badge bg-warning-subtle text-warning border border-warning-subtle">${r.http_code}</span>`;
-      }
-
-      let latencyBadge = '';
-      if (r.latency_ms !== undefined) {
-        const ms = parseFloat(r.latency_ms);
-        if (ms < 300) {
-          latencyBadge = `<span class="badge bg-success-subtle text-success">${ms.toFixed(1)} ms</span>`;
-        } else if (ms < 1000) {
-          latencyBadge = `<span class="badge bg-warning-subtle text-warning">${ms.toFixed(1)} ms</span>`;
-        } else {
-          latencyBadge = `<span class="badge bg-danger-subtle text-danger">${ms.toFixed(1)} ms</span>`;
-        }
-      } else {
-        latencyBadge = '<span class="text-muted small">N/A</span>';
-      }
-
-      const evalBadge = r.is_healthy
-        ? '<span class="badge bg-success"><i class="fa-solid fa-check me-1"></i>Healthy</span>'
-        : (r.check_status === 'skipped'
-          ? '<span class="badge bg-secondary">Skipped</span>'
-          : '<span class="badge bg-danger"><i class="fa-solid fa-xmark me-1"></i>Degraded / Down</span>');
-      let checkUrlMarkup = '<span class="text-muted small fst-italic">Dịch vụ mạng nội bộ</span>';
-      if (r.check_url) {
-        try {
-          const parsedUrl = new URL(r.check_url);
-          if (parsedUrl.protocol === 'http:' || parsedUrl.protocol === 'https:') {
-            checkUrlMarkup = `<a href="${escHtml(parsedUrl.href)}" target="_blank" rel="noopener noreferrer" class="small text-decoration-none font-monospace">${escHtml(r.check_url)}</a>`;
-          }
-        } catch (error) {
-          checkUrlMarkup = '<span class="text-danger small">URL không hợp lệ</span>';
-        }
-      }
-
-      return `
-        <tr>
-          <td>
-            <strong>${escHtml(r.name)}</strong>
-            <div class="small text-muted">ID: #${r.service_id}</div>
-          </td>
-          <td>
-            ${checkUrlMarkup}
-          </td>
-          <td>${codeBadge}</td>
-          <td>${latencyBadge}</td>
-          <td>${evalBadge}</td>
-        </tr>`;
-    }).join('');
-
-  } catch (err) {
-    tbody.innerHTML = `
-      <tr>
-        <td colspan="5" class="text-center py-3 text-danger">
-          <i class="fa-solid fa-triangle-exclamation me-1"></i>${escHtml(err.message || 'Lỗi khi thực thi tiến trình Health Check.')}
-        </td>
-      </tr>`;
-  } finally {
-    if (btn) {
-      btn.disabled = false;
-      btn.innerHTML = '<i class="fa-solid fa-rotate me-1"></i>Chạy Kiểm Tra Ngay (Run Probe)';
-    }
-  }
-}
-
-// ══════════════════════════════════════════════════════════════
 //  HELPER: FORMAT DOWNTIME
 // ══════════════════════════════════════════════════════════════
 function formatDowntime(mins) {
@@ -1715,24 +1828,6 @@ function openDayEventsModal(dateStr) {
   }
 
   modals['modalDayEvents'].show();
-}
-
-// ══════════════════════════════════════════════════════════════
-//  MODAL: JSON DATA VIEWER
-// ══════════════════════════════════════════════════════════════
-function openJsonModal() {
-  const jsonBox = document.getElementById('jsonCodeBox');
-  if (jsonBox && systemData) {
-    jsonBox.textContent = JSON.stringify(systemData, null, 2);
-  }
-  modals['modalJsonData'].show();
-}
-
-function copyJsonToClipboard() {
-  const code = document.getElementById('jsonCodeBox').textContent;
-  navigator.clipboard.writeText(code).then(() => {
-    alert('Đã sao chép dữ liệu JSON vào Clipboard!');
-  });
 }
 
 // ══════════════════════════════════════════════════════════════

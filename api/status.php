@@ -62,15 +62,77 @@ try {
     $stmtServices->execute();
     $allServices = $stmtServices->fetchAll();
 
-    // Attach presentation labels to services
+    // Attach presentation labels & 90-day uptime bars (45 x 2-day buckets) to services
+    $uptimeMap = [];
+    $sparklineTotals = [];
+    $sparklineCounts = [];
+    try {
+        $stmtUp = $pdo->query(
+            'SELECT service_id, snapshot_date, uptime_pct, incident_count
+             FROM service_daily_uptime
+             WHERE snapshot_date >= DATE(NOW()) - INTERVAL 89 DAY
+             ORDER BY snapshot_date ASC'
+        );
+        while ($uRow = $stmtUp->fetch()) {
+            $sid = (int) $uRow['service_id'];
+            $dt  = $uRow['snapshot_date'];
+            $pct = (float) $uRow['uptime_pct'];
+            $uptimeMap[$sid][$dt] = [
+                'uptime_pct'     => $pct,
+                'incident_count' => (int) $uRow['incident_count'],
+            ];
+            $sparklineTotals[$dt] = ($sparklineTotals[$dt] ?? 0.0) + $pct;
+            $sparklineCounts[$dt] = ($sparklineCounts[$dt] ?? 0) + 1;
+        }
+    } catch (Throwable $e) {
+        // Fallback silently if snapshot table is empty
+    }
+
+    $todayTs = strtotime(date('Y-m-d'));
     foreach ($allServices as &$svc) {
         $st = $svc['status'];
         $info = STATUS_LABELS[$st] ?? STATUS_LABELS['operational'];
         $svc['status_label'] = $info['label'];
         $svc['status_color'] = $info['color'];
         $svc['dot_color']    = $info['dot'];
+
+        $sid = (int) $svc['id'];
+        $bars = [];
+        for ($b = 44; $b >= 0; $b--) {
+            $d1 = date('Y-m-d', $todayTs - (($b * 2 + 1) * 86400));
+            $d2 = date('Y-m-d', $todayTs - (($b * 2) * 86400));
+            $p1 = $uptimeMap[$sid][$d1]['uptime_pct'] ?? 100.0;
+            $p2 = $uptimeMap[$sid][$d2]['uptime_pct'] ?? 100.0;
+            $inc1 = $uptimeMap[$sid][$d1]['incident_count'] ?? 0;
+            $inc2 = $uptimeMap[$sid][$d2]['incident_count'] ?? 0;
+            $minPct = min($p1, $p2);
+            if ($b === 0) {
+                if (in_array($st, ['major_outage', 'partial_outage'], true)) {
+                    $minPct = min($minPct, 85.0);
+                } elseif (in_array($st, ['degraded', 'maintenance'], true)) {
+                    $minPct = min($minPct, 96.0);
+                }
+            }
+            $bars[] = [
+                'date' => $d2,
+                'pct'  => round($minPct, 2),
+                'inc'  => $inc1 + $inc2,
+            ];
+        }
+        $svc['uptime_bars'] = $bars;
     }
     unset($svc);
+
+    // 14-point sparkline trend for KPI card
+    $uptimeSparkline = [];
+    for ($i = 13; $i >= 0; $i--) {
+        $dt = date('Y-m-d', $todayTs - ($i * 86400));
+        if (!empty($sparklineCounts[$dt])) {
+            $uptimeSparkline[] = round($sparklineTotals[$dt] / $sparklineCounts[$dt], 2);
+        } else {
+            $uptimeSparkline[] = 100.0;
+        }
+    }
 
     // 2. Load unified system metrics
     $metrics = getSystemMetrics($pdo);
@@ -197,6 +259,7 @@ try {
             'upcoming_maintenances_count'=> count($upcomingMaintenances),
             'in_progress_count'         => $inProgressCount,
             'scheduled_count'           => $scheduledCount,
+            'uptime_sparkline'          => $uptimeSparkline,
         ],
         'services'              => $allServices,
         'service_groups'        => $groupsPayload,

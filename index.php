@@ -57,9 +57,37 @@ try {
     $scheduledMaintCount           = (int) $metrics['scheduled_maint_count'];
     $inProgressMaintCount          = (int) $metrics['in_progress_maint_count'];
     $totalAlerts                   = $effectiveActiveIncidentsCount + $inProgressMaintCount;
+
+    $stmtInitSvc = $pdo->query(
+        'SELECT s.id, s.name, s.icon, s.status, g.name AS group_name
+         FROM services s
+         LEFT JOIN service_groups g ON g.id = s.group_id
+         ORDER BY s.sort_order ASC, s.id ASC'
+    );
+    $initialServices = $stmtInitSvc->fetchAll(PDO::FETCH_ASSOC);
 } catch (\Throwable $e) {
-    // Fallback if table not ready
+    $initialServices = [];
 }
+
+// Tính thông tin hiển thị người dùng & vòng tròn Donut SVG phía máy chủ
+$nameParts = preg_split('/\s+/u', trim($adminName)) ?: ['U'];
+$userInitials = mb_strtoupper(
+    mb_substr($nameParts[0], 0, 1, 'UTF-8') .
+    (count($nameParts) > 1 ? mb_substr($nameParts[count($nameParts) - 1], 0, 1, 'UTF-8') : ''),
+    'UTF-8'
+);
+$roleLabelMap = [
+    'admin'   => 'Quản trị viên (Admin)',
+    'editor'  => 'Biên tập viên (Editor)',
+    'student' => 'Sinh viên (Student)',
+];
+$userRoleLabel = $roleLabelMap[$adminRole] ?? 'Thành viên UTH';
+
+$innerCircumference = 201.06; // 2 * PI * 32
+$outerCircumference = 263.89; // 2 * PI * 42
+$serviceRatioPct    = $totalServices > 0 ? ($operationalCount / $totalServices) : 1.0;
+$innerDashOffset    = round($innerCircumference * (1 - $serviceRatioPct), 2);
+$outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUptime / 100))), 2);
 ?>
 <!DOCTYPE html>
 <html lang="vi">
@@ -70,14 +98,20 @@ try {
   <title>UTH STATUS – Trạng thái dịch vụ Đại học GTVT (UTH)</title>
   <meta name="description"
     content="Trang trạng thái dịch vụ CNTT theo thời gian thực Trường Đại học Giao thông Vận tải (UTH)." />
+  <!-- Google Fonts: Plus Jakarta Sans (chuẩn tiếng Việt) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <!-- Bootstrap 5.3 CDN -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" />
   <!-- Font Awesome 6 -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
-  <!-- Page Stylesheet -->
-  <link rel="stylesheet" href="assets/css/style.css?v=3.7" />
+  <!-- Base & Modal Stylesheet -->
+  <link rel="stylesheet" href="assets/css/style.css?v=3.8" />
   <!-- AI Chatbot Stylesheet -->
-  <link rel="stylesheet" href="assets/css/ai_chat.css?v=1.0" />
+  <link rel="stylesheet" href="assets/css/ai_chat.css?v=1.1" />
+  <!-- Modern SaaS Dashboard Stylesheet (Linear / BetterStack) -->
+  <link rel="stylesheet" href="assets/css/uth-modern.css?v=1.0" />
   <script>
     function applyUtcTheme(theme) {
       var isDark = (theme === 'dark');
@@ -89,7 +123,6 @@ try {
       }
       try { localStorage.setItem('utc_theme', theme); } catch (e) {}
 
-      // Đồng bộ toàn bộ các switch checkbox trên trang
       var cbs = document.querySelectorAll('.utc-theme-switch-checkbox, #themeSwitchCheckbox');
       cbs.forEach(function(cb) {
         cb.checked = isDark;
@@ -148,118 +181,253 @@ try {
 
 <body>
 
-  <!-- ══════════════════════════════════════════════════════════
-     TOP NAVBAR
-  ══════════════════════════════════════════════════════════════ -->
-  <header class="utc-navbar sticky-top">
-    <div class="container-fluid px-3 px-lg-4">
-      <div class="d-flex align-items-center justify-content-between">
+  <!-- Mobile Sidebar Backdrop -->
+  <div id="uthSidebarBackdrop" class="uth-sidebar-backdrop" aria-hidden="true"></div>
 
-        <!-- Left: Hamburger + UTH Brand Logo -->
-        <div class="d-flex align-items-center gap-3">
-          <button class="btn btn-link text-dark p-0 fs-4 text-decoration-none" type="button" data-bs-toggle="offcanvas"
-            data-bs-target="#offcanvasSidebar" aria-label="Menu">
-            <i class="fa-solid fa-bars"></i>
+  <!-- Modern Flash / Welcome Toast -->
+  <?php if ($flash): ?>
+    <div id="uthFlashToast" class="uth-toast-stack" role="status" aria-live="polite">
+      <div class="uth-toast-card">
+        <div class="uth-toast-icon">
+          <i class="fa-solid <?= $flash['type'] === 'success' ? 'fa-circle-check' : 'fa-circle-info' ?>"></i>
+        </div>
+        <div class="uth-toast-content"><?= $flash['message'] ?></div>
+        <button type="button" class="uth-toast-close" aria-label="Đóng thông báo"
+          onclick="document.getElementById('uthFlashToast')?.remove()">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+    </div>
+  <?php endif; ?>
+
+  <div class="uth-app-shell">
+
+    <!-- ══════════════════════════════════════════════════════════
+       FIXED LEFT SIDEBAR (260px Desktop / Slide-over Drawer Mobile)
+    ══════════════════════════════════════════════════════════ -->
+    <aside id="uthSidebar" class="uth-sidebar" aria-label="Điều hướng chính">
+      <div class="uth-sidebar-header">
+        <a href="index.php" class="uth-sidebar-brand">
+          <div class="uth-brand-pulse-orb" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"
+              stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+            </svg>
+          </div>
+          <div>
+            <div class="uth-sidebar-brand-title">UTH <span>STATUS</span></div>
+            <div class="uth-sidebar-brand-sub">Đại học GTVT (UTH)</div>
+          </div>
+        </a>
+        <button type="button" id="btnCloseSidebar" class="uth-sidebar-close-btn" aria-label="Đóng menu">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+
+      <!-- 7 System Feature Modules (Lucide-style thin line icons) -->
+      <nav class="uth-sidebar-nav" aria-label="7 phân hệ hệ thống">
+        <div class="uth-nav-section-label">Hệ thống giám sát</div>
+
+        <button type="button" class="uth-nav-item active" data-feature-id="realtime-monitoring"
+          onclick="handleSidebarFeature('realtime-monitoring', this)">
+          <span class="uth-nav-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M22 12h-4l-3 9L9 3l-3 9H2"></path>
+            </svg>
+            <span>Trạng thái tức thời</span>
+          </span>
+          <span id="sidebarBadge-realtime-monitoring" class="uth-nav-dot"></span>
+        </button>
+
+        <button type="button" class="uth-nav-item" data-feature-id="uptime-history"
+          onclick="handleSidebarFeature('uptime-history', this)">
+          <span class="uth-nav-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 3v18h18"></path>
+              <path d="m19 9-5 5-4-4-3 3"></path>
+            </svg>
+            <span>Lịch sử &amp; Độ ổn định</span>
+          </span>
+          <span id="sidebarBadge-uptime-history" class="uth-nav-badge is-emerald"><?= $avgUptime ?>%</span>
+        </button>
+
+        <button type="button" class="uth-nav-item" data-feature-id="scheduled-maintenance"
+          onclick="handleSidebarFeature('scheduled-maintenance', this)">
+          <span class="uth-nav-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+              <line x1="16" y1="2" x2="16" y2="6"></line>
+              <line x1="8" y1="2" x2="8" y2="6"></line>
+              <line x1="3" y1="10" x2="21" y2="10"></line>
+              <path d="m9 16 2 2 4-4"></path>
+            </svg>
+            <span>Lịch bảo trì</span>
+          </span>
+          <span id="sidebarBadge-scheduled-maintenance" class="uth-nav-badge <?= $effectiveMaintenanceCount > 0 ? 'is-warning' : 'd-none' ?>"><?= $effectiveMaintenanceCount ?></span>
+        </button>
+
+        <button type="button" class="uth-nav-item" data-feature-id="automated-alerts"
+          onclick="handleSidebarFeature('automated-alerts', this)">
+          <span class="uth-nav-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path>
+              <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path>
+            </svg>
+            <span>Thông báo &amp; Đăng ký</span>
+          </span>
+        </button>
+
+        <button type="button" class="uth-nav-item" data-feature-id="user-reporting"
+          onclick="handleSidebarFeature('user-reporting', this)">
+          <span class="uth-nav-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"></path>
+              <line x1="12" y1="9" x2="12" y2="13"></line>
+              <line x1="12" y1="17" x2="12.01" y2="17"></line>
+            </svg>
+            <span>Báo cáo sự cố</span>
+          </span>
+        </button>
+
+        <button type="button" class="uth-nav-item" data-feature-id="admin-commander"
+          onclick="handleSidebarFeature('admin-commander', this)">
+          <span class="uth-nav-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+            </svg>
+            <span>Chỉ huy sự cố</span>
+          </span>
+          <span id="sidebarBadge-admin-commander" class="uth-nav-badge <?= $effectiveActiveIncidentsCount > 0 ? 'is-danger' : 'd-none' ?>"><?= $effectiveActiveIncidentsCount ?></span>
+        </button>
+      </nav>
+
+      <!-- Shortcuts: Khu vực Quản trị -->
+      <div class="uth-sidebar-links">
+        <?php if ($adminRole === 'admin' || $adminRole === 'editor'): ?>
+          <a href="admin/index.php" class="uth-sidebar-link-mini">
+            <i class="fa-solid fa-gauge-high text-success"></i>
+            <span>Khu vực Quản trị</span>
+          </a>
+          <a href="admin/links.php" class="uth-sidebar-link-mini">
+            <i class="fa-solid fa-list-check text-info"></i>
+            <span>Sơ đồ Địa chỉ Web</span>
+          </a>
+        <?php else: ?>
+          <a href="admin/login.php" class="uth-sidebar-link-mini">
+            <i class="fa-solid fa-shield-halved"></i>
+            <span>Khu vực Quản trị</span>
+          </a>
+        <?php endif; ?>
+      </div>
+
+      <!-- Footer Sidebar: User Info & Logout -->
+      <div class="uth-sidebar-footer">
+        <div class="uth-user-profile">
+          <div class="uth-user-avatar" title="<?= htmlspecialchars($adminName) ?>">
+            <?= htmlspecialchars($userInitials) ?>
+          </div>
+          <div class="uth-user-meta">
+            <div class="uth-user-name"><?= htmlspecialchars($adminName) ?></div>
+            <div class="uth-user-role"><?= htmlspecialchars($userRoleLabel) ?></div>
+          </div>
+        </div>
+        <a href="admin/logout.php" class="uth-logout-btn" title="Đăng xuất khỏi hệ thống" aria-label="Đăng xuất">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+            <polyline points="16 17 21 12 16 7"></polyline>
+            <line x1="21" y1="12" x2="9" y2="12"></line>
+          </svg>
+        </a>
+      </div>
+    </aside>
+
+    <!-- ══════════════════════════════════════════════════════════
+       MAIN CONTENT COLUMN
+    ══════════════════════════════════════════════════════════ -->
+    <div class="uth-main-wrap">
+
+      <!-- TOP HEADER BAR (64px) -->
+      <header class="uth-topbar">
+        <div class="uth-topbar-left">
+          <button type="button" id="btnMobileSidebar" class="uth-mobile-menu-btn" aria-label="Mở menu điều hướng">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="3" y1="12" x2="21" y2="12"></line>
+              <line x1="3" y1="6" x2="21" y2="6"></line>
+              <line x1="3" y1="18" x2="21" y2="18"></line>
+            </svg>
           </button>
 
-          <a href="index.php" class="utc-brand">
-            <div class="utc-logo-icon">
-              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"
-                stroke-linecap="round" stroke-linejoin="round">
-                <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+          <div class="uth-search-box">
+            <span class="uth-search-icon" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
               </svg>
-              <div class="utc-logo-dot"></div>
-            </div>
-            <div>
-              <div class="utc-brand-title">UTH <span>STATUS</span></div>
-              <div class="utc-brand-subtitle">Trạng thái dịch vụ Đại học GTVT (UTH)</div>
-            </div>
-          </a>
+            </span>
+            <input type="search" id="serviceSearchInput" class="uth-search-input"
+              placeholder="Tìm kiếm dịch vụ, phân hệ..." autocomplete="off" aria-label="Tìm kiếm dịch vụ" />
+            <button type="button" id="btnClearSearch" class="uth-search-clear" aria-label="Xóa từ khóa tìm kiếm">
+              <i class="fa-solid fa-xmark"></i>
+            </button>
+          </div>
         </div>
 
-        <!-- Right: Calendar Btn + Bell Notification + User Greeting/Badge + Action Buttons -->
-        <div class="d-flex align-items-center gap-2 gap-sm-3">
-
-          <!-- Calendar shortcut button -->
-          <button type="button" id="btnNavCalendar" class="nav-action-btn teal-box" title="Xem lịch bảo trì và sự cố">
-            <i class="fa-regular fa-calendar"></i>
-          </button>
-
-          <!-- Notification bell button -->
-          <button type="button" id="btnNavBell" class="nav-action-btn" title="Đăng ký nhận thông báo sự cố">
-            <i class="fa-regular fa-bell"></i>
-            <span id="navBellBadge" class="nav-badge-dot <?= $totalAlerts > 0 ? '' : 'd-none' ?>"><?= $totalAlerts ?></span>
-          </button>
-
-          <!-- Nút gạt chuyển đổi giao diện Sáng / Tối (Toggle Switch Slider) -->
-          <div class="utc-theme-slider-container" title="Gạt để chuyển đổi Sáng / Tối">
-            <input type="checkbox" id="themeSwitchCheckbox" class="utc-theme-switch-checkbox" aria-label="Chuyển đổi giao diện Sáng / Tối" onchange="toggleUtcTheme(this.checked ? 'dark' : 'light')">
-            <label for="themeSwitchCheckbox" class="utc-theme-switch-track" id="themeSwitchTrack">
-              <span class="switch-side switch-side-light" title="Chế độ Sáng"><i class="fa-solid fa-sun"></i></span>
-              <span class="switch-side switch-side-dark" title="Chế độ Tối"><i class="fa-solid fa-moon"></i></span>
-              <span class="utc-theme-switch-knob">
-                <i class="fa-solid fa-sun knob-icon-sun"></i>
-                <i class="fa-solid fa-moon knob-icon-moon"></i>
-              </span>
-            </label>
+        <div class="uth-topbar-right">
+          <!-- Auto-refresh countdown pill -->
+          <div class="uth-refresh-pill" title="Tự động cập nhật dữ liệu mỗi 30 giây">
+            <span class="uth-refresh-dot"></span>
+            <span class="uth-refresh-text">Làm mới sau</span>
+            <span><strong id="statCountdown">30</strong>s</span>
           </div>
 
-          <!-- Nút quay lại trang Quản trị (Dành riêng cho Admin & Editor) -->
-          <?php if ($adminRole === 'admin' || $adminRole === 'editor'): ?>
-            <a href="admin/index.php" class="btn btn-sm btn-outline-teal fw-700 d-none d-md-inline-flex align-items-center gap-2 px-3 py-1 rounded-pill shadow-xs" title="Quay lại Trang Quản Trị">
-              <i class="fa-solid fa-gauge-high"></i>
-              <span>Quay lại trang Quản trị</span>
-            </a>
-          <?php endif; ?>
+          <!-- Light / Dark Theme Toggle -->
+          <button type="button" id="btnThemeToggle" class="uth-icon-btn" onclick="toggleUtcTheme()"
+            title="Chuyển đổi giao diện Sáng / Tối" aria-label="Chuyển đổi Sáng / Tối">
+            <i id="iconThemeToggle" class="fa-regular fa-moon"></i>
+          </button>
 
-          <!-- User Profile Dropdown & Badge phân quyền -->
+          <!-- Notification Bell -->
+          <button type="button" id="btnNavBell" class="uth-icon-btn" title="Đăng ký nhận thông báo sự cố" aria-label="Thông báo">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path>
+              <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path>
+            </svg>
+            <span id="navBellBadge" class="uth-bell-badge <?= $totalAlerts > 0 ? '' : 'd-none' ?>"><?= $totalAlerts ?></span>
+          </button>
+
+          <!-- Online Avatar Dropdown -->
           <div class="dropdown">
-            <button class="admin-dropdown-btn dropdown-toggle d-flex align-items-center gap-2 py-1 px-2 px-sm-3" type="button" data-bs-toggle="dropdown" aria-expanded="false" style="border-radius:12px">
-              <div class="d-flex flex-column text-start">
-                <span class="fw-700 small lh-sm text-dark d-none d-sm-inline"><?= htmlspecialchars($adminName) ?></span>
-                <span class="small lh-sm text-dark d-inline d-sm-none"><?= htmlspecialchars(mb_substr($adminName, 0, 10)) ?>..</span>
-                <div class="mt-0-5">
-                  <?php if ($adminRole === 'student'): ?>
-                    <span class="badge bg-teal-soft text-teal-primary px-2 py-0-5 rounded border border-teal-subtle font-weight-600" style="font-size:0.68rem">
-                      <i class="fa-solid fa-graduation-cap me-1"></i>Sinh viên (Student)
-                    </span>
-                  <?php elseif ($adminRole === 'editor'): ?>
-                    <span class="badge bg-warning-subtle text-warning-emphasis px-2 py-0-5 rounded border border-warning-subtle font-weight-600" style="font-size:0.68rem">
-                      <i class="fa-solid fa-pen-nib me-1"></i>Biên tập viên (Editor)
-                    </span>
-                  <?php else: ?>
-                    <span class="badge bg-danger-subtle text-danger-emphasis px-2 py-0-5 rounded border border-danger-subtle font-weight-600" style="font-size:0.68rem">
-                      <i class="fa-solid fa-shield-halved me-1"></i>Quản trị viên (Admin)
-                    </span>
-                  <?php endif; ?>
-                </div>
-              </div>
+            <button type="button" class="uth-topbar-avatar-wrap" data-bs-toggle="dropdown" aria-expanded="false"
+              title="<?= htmlspecialchars($adminName) ?> • Trực tuyến">
+              <?= htmlspecialchars($userInitials) ?>
+              <span class="uth-avatar-online-dot"></span>
             </button>
-            <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0 py-2 mt-2" style="border-radius:14px; min-width: 240px;">
+            <ul class="dropdown-menu dropdown-menu-end shadow border-0 py-2 mt-2" style="border-radius:14px; min-width: 230px;">
               <li class="px-3 py-2 border-bottom mb-1">
                 <div class="fw-700 text-dark"><?= htmlspecialchars($adminName) ?></div>
-                <div class="small text-muted text-capitalize">Vai trò: <?= htmlspecialchars($adminRole) ?></div>
+                <div class="small text-muted"><?= htmlspecialchars($userRoleLabel) ?></div>
               </li>
               <?php if ($adminRole === 'admin' || $adminRole === 'editor'): ?>
                 <li>
-                  <a class="dropdown-item py-2 fw-600 text-teal" href="admin/index.php">
-                    <i class="fa-solid fa-gauge-high me-2"></i>Quay lại trang Quản trị
+                  <a class="dropdown-item py-2 fw-600 text-success" href="admin/index.php">
+                    <i class="fa-solid fa-gauge-high me-2"></i>Khu vực Quản trị
+                  </a>
+                </li>
+                <li>
+                  <a class="dropdown-item py-2" href="admin/links.php">
+                    <i class="fa-solid fa-list-check me-2 text-info"></i>Sơ đồ Địa chỉ Web
                   </a>
                 </li>
               <?php endif; ?>
               <li>
-                <a class="dropdown-item py-2" href="admin/links.php">
-                  <i class="fa-solid fa-list-check me-2 text-info"></i>Sơ đồ Địa chỉ Web &amp; Admin
-                </a>
-              </li>
-              <li>
-                <button class="dropdown-item py-2" onclick="openSubscribeModal()">
-                  <i class="fa-regular fa-bell me-2 text-teal"></i>Đăng ký nhận Email thông báo
+                <button type="button" class="dropdown-item py-2" onclick="openSubscribeModal()">
+                  <i class="fa-regular fa-bell me-2 text-success"></i>Đăng ký nhận thông báo
                 </button>
               </li>
-              <li>
-                <hr class="dropdown-divider my-1" />
-              </li>
+              <li><hr class="dropdown-divider my-1" /></li>
               <li>
                 <a class="dropdown-item py-2 text-danger fw-600" href="admin/logout.php">
                   <i class="fa-solid fa-right-from-bracket me-2"></i>Đăng xuất
@@ -267,225 +435,247 @@ try {
               </li>
             </ul>
           </div>
-
-          <!-- Nút Đăng xuất trực tiếp trên Header cho mọi vai trò -->
-          <a href="admin/logout.php" class="btn btn-sm btn-outline-danger fw-600 d-inline-flex align-items-center gap-1 rounded-pill px-2 px-sm-3 py-1-5" title="Đăng xuất khỏi hệ thống">
-            <i class="fa-solid fa-right-from-bracket"></i>
-            <span class="d-none d-sm-inline">Đăng xuất</span>
-          </a>
-
         </div>
-      </div>
-    </div>
-  </header>
+      </header>
 
-  <!-- ══════════════════════════════════════════════════════════
-     MAIN CONTAINER (DASHBOARD CHUẨN UTH: TRẮNG - XANH LÁ - ĐỎ)
-  ══════════════════════════════════════════════════════════════ -->
-  <main class="container-fluid px-3 px-lg-4 py-4">
+      <!-- MAIN WORKSPACE -->
+      <main class="uth-workspace">
 
-    <!-- Flash message thông báo đăng nhập hoặc chuyển hướng -->
-    <?php if ($flash): ?>
-      <div class="alert alert-<?= htmlspecialchars($flash['type']) ?> alert-dismissible fade show shadow-sm d-flex align-items-center justify-content-between mb-4" role="alert">
-        <div class="d-flex align-items-center gap-2">
-          <i class="fa-solid <?= $flash['type'] === 'success' ? 'fa-circle-check text-success' : 'fa-circle-info text-teal' ?> fs-5"></i>
-          <span><?= $flash['message'] ?></span>
+        <!-- Live System Overall Status Strip -->
+        <div class="uth-status-header-strip">
+          <div id="statGeneralMsg" class="uth-status-live-pill <?= $overallStatus === 'operational' ? 'green-ok' : 'red-alert' ?>">
+            <span class="uth-refresh-dot" style="<?= $overallStatus === 'operational' ? '' : 'background:#EF4444' ?>"></span>
+            <span id="statGeneralMsgText"><?= htmlspecialchars($overallMessage) ?></span>
+          </div>
+          <div class="uth-status-meta-inline">
+            <span>Tổng: <strong id="statTotalServices"><?= $totalServices ?></strong></span>
+            <span>Hoạt động: <strong id="statOperationalCount"><?= $operationalCount ?></strong></span>
+            <span>Gián đoạn: <strong id="statOutageCount" class="<?= $troubledServicesCount > 0 ? 'text-danger' : '' ?>"><?= $troubledServicesCount ?></strong></span>
+            <span class="d-none">Sự cố: <strong id="statActiveIncidents"><?= $effectiveActiveIncidentsCount ?></strong></span>
+            <span class="d-none">Sắp bảo trì: <strong id="statUpcomingMaint"><?= $scheduledMaintCount ?></strong></span>
+            <span class="d-none">Đang bảo trì: <strong id="statInProgressMaint"><?= $inProgressMaintCount ?></strong></span>
+            <span>Cập nhật: <strong id="statUpdatedTime"><?= date('H:i') ?></strong></span>
+          </div>
         </div>
-        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-      </div>
-    <?php endif; ?>
 
-    <!-- Top Grid: Left (Thông tin dịch vụ & 2 Thẻ Chỉ số) | Right (Lịch theo tháng) -->
-    <div class="row g-3 g-lg-4 mb-4 align-items-stretch">
-
-      <!-- ── Left Column: Thông tin dịch vụ + 2 Thẻ trạng thái ───── -->
-      <div class="col-lg-7 col-xl-8 d-flex flex-column gap-3">
-
-        <!-- Big Card: Thông tin dịch vụ (Nền Pastel Mint Đồng Bộ) -->
-        <div class="utc-card service-info-card flex-grow-1">
-          <div class="d-flex align-items-center justify-content-between mb-3">
-            <h5 class="utc-card-title">Thông tin dịch vụ</h5>
-            <a href="#" id="btnJsonData" class="utc-json-link" title="Xem dữ liệu API JSON">
-              DỮ LIỆU JSON
-            </a>
+        <!-- ROW 1: 4 BENTO KPI CARDS -->
+        <section class="uth-kpi-grid" aria-label="Chỉ số tổng quan hệ thống">
+          <!-- KPI 1: Dịch vụ hoạt động + Dual Ring SVG -->
+          <div class="uth-kpi-card is-clickable" role="button" tabindex="0" onclick="openRealtimeMonitoringModal()">
+            <div class="uth-kpi-services-body">
+              <div>
+                <div id="donutRatio" class="uth-kpi-number"><?= $operationalCount ?>/<?= $totalServices ?></div>
+                <div class="uth-kpi-label">Dịch vụ hoạt động</div>
+                <div class="uth-kpi-sub">Giám sát 24/7 theo thời gian thực</div>
+              </div>
+              <div class="uth-dual-donut" aria-hidden="true">
+                <svg viewBox="0 0 100 100">
+                  <circle class="uth-donut-outer-track" cx="50" cy="50" r="42" />
+                  <circle id="donutOuterPath" class="uth-donut-outer-val" cx="50" cy="50" r="42"
+                    stroke-dasharray="<?= $outerCircumference ?>" stroke-dashoffset="<?= $outerDashOffset ?>" />
+                  <circle class="uth-donut-inner-track" cx="50" cy="50" r="32" />
+                  <circle id="donutValuePath" class="uth-donut-inner-val" cx="50" cy="50" r="32"
+                    stroke-dasharray="<?= $innerCircumference ?>" stroke-dashoffset="<?= $innerDashOffset ?>" />
+                </svg>
+              </div>
+            </div>
           </div>
 
-          <div class="row align-items-center g-3">
+          <!-- KPI 2: Uptime 90 ngày + Emerald SVG Sparkline -->
+          <div class="uth-kpi-card is-clickable" role="button" tabindex="0" onclick="openUptimeHistoryModal()">
+            <div>
+              <div id="statAvgUptime" class="uth-kpi-number"><?= $avgUptime ?>%</div>
+              <div class="uth-kpi-label">Uptime 90 ngày</div>
+            </div>
+            <div class="uth-sparkline-wrap" aria-hidden="true">
+              <svg id="uptimeSparklineSvg" viewBox="0 0 220 44" preserveAspectRatio="none">
+                <defs>
+                  <linearGradient id="uthSparkGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#10B981" stop-opacity="0.32" />
+                    <stop offset="100%" stop-color="#10B981" stop-opacity="0.0" />
+                  </linearGradient>
+                </defs>
+                <path id="uptimeSparkArea" d="M0,18 L20,16 L40,14 L60,15 L80,12 L100,13 L120,10 L140,11 L160,9 L180,10 L200,8 L220,7 L220,44 L0,44 Z" fill="url(#uthSparkGrad)" />
+                <path id="uptimeSparkLine" d="M0,18 L20,16 L40,14 L60,15 L80,12 L100,13 L120,10 L140,11 L160,9 L180,10 L200,8 L220,7" fill="none" stroke="#10B981" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </div>
+          </div>
 
-            <!-- Vòng tròn Donut Chart SVG trong khung Pastel Xanh Mint dịu mắt -->
-            <div class="col-12 col-sm-auto d-flex justify-content-center">
-              <div class="donut-chart-box">
-                <div class="service-donut-container">
-                  <svg class="donut-svg" viewBox="0 0 100 100">
-                    <circle class="donut-meter" cx="50" cy="50" r="40" />
-                    <circle id="donutValuePath" class="donut-value" cx="50" cy="50" r="40"
-                      style="stroke-dasharray: 195 251.32;" />
-                  </svg>
-                  <div class="donut-inner-text">
-                    <div id="donutRatio" class="donut-ratio">7/9</div>
-                    <div class="donut-label">hoạt động</div>
+          <!-- KPI 3: Sự cố đang xử lý (Coral Red) -->
+          <div id="cardIncidentAction" class="uth-kpi-card kpi-incident is-clickable" role="button" tabindex="0">
+            <div class="uth-kpi-top-row">
+              <div>
+                <div id="metricIncidentsCount" class="uth-kpi-number"><?= $effectiveActiveIncidentsCount ?></div>
+                <div class="uth-kpi-label">Sự cố đang xử lý</div>
+              </div>
+              <div class="uth-kpi-icon-badge" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"></path>
+                  <line x1="12" y1="9" x2="12" y2="13"></line>
+                  <line x1="12" y1="17" x2="12.01" y2="17"></line>
+                </svg>
+              </div>
+            </div>
+            <div class="uth-kpi-cta">
+              <span>Xem chi tiết sự cố</span>
+              <i class="fa-solid fa-arrow-right"></i>
+            </div>
+          </div>
+
+          <!-- KPI 4: Bảo trì trong tuần (Amber) -->
+          <div id="cardMaintenanceAction" class="uth-kpi-card kpi-maintenance is-clickable" role="button" tabindex="0">
+            <div class="uth-kpi-top-row">
+              <div>
+                <div id="metricMaintenancesCount" class="uth-kpi-number"><?= $effectiveMaintenanceCount ?></div>
+                <div class="uth-kpi-label">Bảo trì trong tuần</div>
+              </div>
+              <div class="uth-kpi-icon-badge" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                  <line x1="16" y1="2" x2="16" y2="6"></line>
+                  <line x1="8" y1="2" x2="8" y2="6"></line>
+                  <line x1="3" y1="10" x2="21" y2="10"></line>
+                </svg>
+              </div>
+            </div>
+            <div class="uth-kpi-cta">
+              <span>Xem lịch bảo trì</span>
+              <i class="fa-solid fa-arrow-right"></i>
+            </div>
+          </div>
+        </section>
+
+        <!-- ROW 2: ASYMMETRIC CONTENT GRID (1.85fr Left / 1fr Right) -->
+        <section class="uth-content-grid" aria-label="Chi tiết trạng thái và lịch tháng">
+
+          <!-- Left Column: Trạng thái dịch vụ trực tiếp -->
+          <div class="uth-panel-card">
+            <div class="uth-panel-header">
+              <div>
+                <h2 class="uth-panel-title">
+                  <span>Trạng thái dịch vụ trực tiếp</span>
+                </h2>
+                <div class="uth-panel-subtitle">Nhấp vào từng dịch vụ để xem chi tiết biểu đồ 90 ngày</div>
+              </div>
+              <span id="liveServicesCountBadge" class="uth-status-pill is-operational">
+                <?= $totalServices ?> dịch vụ
+              </span>
+            </div>
+
+            <div id="liveServicesList" class="uth-services-list">
+              <?php foreach ($initialServices as $svc):
+                $st = $svc['status'] ?? 'operational';
+                if (in_array($st, ['major_outage', 'partial_outage'], true)) {
+                    $pillCls = 'is-outage';
+                    $pillText = 'Đang gặp sự cố';
+                } elseif ($st === 'maintenance') {
+                    $pillCls = 'is-maintenance';
+                    $pillText = 'Đang bảo trì';
+                } elseif ($st === 'degraded') {
+                    $pillCls = 'is-degraded';
+                    $pillText = 'Hiệu năng giảm';
+                } else {
+                    $pillCls = 'is-operational';
+                    $pillText = 'Hoạt động';
+                }
+              ?>
+                <div class="uth-service-row" role="button" tabindex="0" onclick="openServiceDetailModal(<?= (int) $svc['id'] ?>)">
+                  <div class="uth-service-left">
+                    <div class="uth-service-name-line">
+                      <span class="uth-service-mini-icon">
+                        <i class="fa-solid <?= htmlspecialchars($svc['icon'] ?: 'fa-server') ?>"></i>
+                      </span>
+                      <div>
+                        <div class="uth-service-name"><?= htmlspecialchars($svc['name']) ?></div>
+                        <?php if (!empty($svc['group_name'])): ?>
+                          <div class="uth-service-group-tag"><?= htmlspecialchars($svc['group_name']) ?></div>
+                        <?php endif; ?>
+                      </div>
+                    </div>
+                    <span class="uth-status-pill <?= $pillCls ?>"><?= $pillText ?></span>
+                  </div>
+                  <div class="uth-service-right">
+                    <div class="uth-timeline-labels">
+                      <span>Lịch sử hoạt động</span>
+                      <span>90 ngày</span>
+                    </div>
+                    <div class="uth-uptime-bars" aria-label="Biểu đồ uptime 90 ngày">
+                      <?php for ($b = 0; $b < 45; $b++):
+                        $barCls = ($b === 44 && $pillCls === 'is-outage') ? 'is-outage' : (($b === 44 && ($pillCls === 'is-maintenance' || $pillCls === 'is-degraded')) ? 'is-degraded' : '');
+                      ?>
+                        <span class="uth-uptime-bar <?= $barCls ?>"></span>
+                      <?php endfor; ?>
+                    </div>
                   </div>
                 </div>
-              </div>
+              <?php endforeach; ?>
             </div>
-
-            <!-- Cột dữ liệu 1 -->
-            <div class="col-12 col-sm">
-              <div class="mb-2">
-                <div class="status-stat-label header-label">Tình trạng chung:</div>
-                <div id="statGeneralMsg" class="status-stat-val-bold <?= $overallStatus === 'operational' ? 'green-ok' : 'red-alert' ?>"><?= htmlspecialchars($overallMessage) ?></div>
-              </div>
-              <div class="d-flex flex-column gap-1 small">
-                <div><span class="status-stat-label">Tổng số dịch vụ:</span> <strong id="statTotalServices"><?= $totalServices ?></strong>
-                </div>
-                <div><span class="status-stat-label">Hoạt động:</span> <strong id="statOperationalCount"><?= $operationalCount ?></strong>
-                </div>
-                <div><span class="status-stat-label">Lỗi:</span> <strong id="statOutageCount"
-                    class="<?= $troubledServicesCount > 0 ? 'text-danger' : '' ?>"><?= $troubledServicesCount ?></strong></div>
-                <div><span class="status-stat-label">Cập nhật lúc:</span> <strong id="statUpdatedTime"><?= date('H:i') ?></strong>
-                </div>
-              </div>
-            </div>
-
-            <!-- Cột dữ liệu 2 -->
-            <div class="col-12 col-sm">
-              <div class="mb-2">
-                <div class="status-stat-label header-label">Uptime TB 90 ngày: <strong id="statAvgUptime"
-                    class="text-dark"><?= $avgUptime ?>%</strong></div>
-              </div>
-              <div class="d-flex flex-column gap-1 small">
-                <div><span class="status-stat-label">Sự cố đang xử lý:</span> <strong
-                    id="statActiveIncidents"><?= $effectiveActiveIncidentsCount ?></strong></div>
-                <div><span class="status-stat-label">Bảo trì sắp tới:</span> <strong id="statUpcomingMaint"><?= $scheduledMaintCount ?></strong>
-                </div>
-                <div><span class="status-stat-label">Đang bảo trì:</span> <strong id="statInProgressMaint"><?= $inProgressMaintCount ?></strong>
-                </div>
-                <div><span class="status-stat-label">Tự làm mới:</span> sau <span id="statCountdown">30</span> giây
-                </div>
-              </div>
-            </div>
-
           </div>
-        </div>
 
-        <!-- 2 Thẻ Trạng thái: Sự cố đang xử lý & Bảo trì trong tuần -->
-        <div class="row g-3">
-          <!-- Thẻ 1: Sự cố đang xử lý (Nền xanh Teal, Chữ trắng, Icon trắng) -->
-          <div class="col-12 col-md-6">
-            <div id="cardIncidentAction" class="utc-stat-card stat-card-green-incident h-100" role="button" tabindex="0">
-              <div class="d-flex justify-content-between align-items-start mb-2">
-                <span class="utc-stat-card-title text-white">Sự cố đang xử lý</span>
-                <span class="utc-stat-card-icon text-white"><i class="fa-regular fa-bell"></i></span>
+          <!-- Right Column: Lịch Tháng -->
+          <div class="uth-panel-card">
+            <div class="uth-panel-header">
+              <h2 id="calMonthLabel" class="uth-panel-title">Lịch Tháng <?= date('n Y') ?></h2>
+              <div class="uth-calendar-nav">
+                <button type="button" id="calPrevMonth" class="uth-cal-btn" aria-label="Tháng trước">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="15 18 9 12 15 6"></polyline>
+                  </svg>
+                </button>
+                <button type="button" id="calNextMonth" class="uth-cal-btn" aria-label="Tháng sau">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="9 18 15 12 9 6"></polyline>
+                  </svg>
+                </button>
               </div>
-              <div id="metricIncidentsCount" class="utc-stat-card-number text-white"><?= $effectiveActiveIncidentsCount ?></div>
-              <div class="utc-stat-card-link text-white">
-                <span>Xem chi tiết <i class="fa-solid fa-arrow-right ms-1"></i></span>
+            </div>
+
+            <div class="uth-calendar-body">
+              <table class="uth-calendar-table">
+                <thead>
+                  <tr>
+                    <th>CN</th>
+                    <th>T2</th>
+                    <th>T3</th>
+                    <th>T4</th>
+                    <th>T5</th>
+                    <th>T6</th>
+                    <th>T7</th>
+                  </tr>
+                </thead>
+                <tbody id="calTableBody">
+                  <!-- Rendered via JavaScript -->
+                </tbody>
+              </table>
+
+              <div class="uth-calendar-legend">
+                <div class="uth-legend-items">
+                  <span><span class="cal-dot cal-dot-incident me-1"></span>Sự cố</span>
+                  <span><span class="cal-dot cal-dot-maint me-1"></span>Bảo trì</span>
+                </div>
+                <span>Nhấp vào ngày để xem</span>
               </div>
             </div>
           </div>
 
-          <!-- Thẻ 2: Bảo trì trong tuần (Nền xanh rêu đậm, Chữ trắng, Icon trắng) -->
-          <div class="col-12 col-md-6">
-            <div id="cardMaintenanceAction" class="utc-stat-card stat-card-green-maint h-100" role="button" tabindex="0">
-              <div class="d-flex justify-content-between align-items-start mb-2">
-                <span class="utc-stat-card-title text-white">Bảo trì trong tuần</span>
-                <span class="utc-stat-card-icon text-white"><i class="fa-regular fa-calendar-days"></i></span>
-              </div>
-              <div id="metricMaintenancesCount" class="utc-stat-card-number text-white"><?= $effectiveMaintenanceCount ?></div>
-              <div class="utc-stat-card-link text-white">
-                <span>Xem chi tiết <i class="fa-solid fa-arrow-right ms-1"></i></span>
-              </div>
-            </div>
-          </div>
-        </div>
+        </section>
 
-      </div>
+      </main>
 
-      <!-- ── Right Column: Lịch theo tháng (Nền nhẹ & Chữ đậm rõ ràng) ── -->
-      <div class="col-lg-5 col-xl-4 d-flex">
-        <div class="utc-card calendar-card w-100 d-flex flex-column justify-content-between">
-          <div>
-            <div class="d-flex align-items-center justify-content-between mb-2">
-              <h5 class="utc-card-title">Lịch theo tháng</h5>
-              <div class="calendar-header-nav">
-                <button id="calPrevMonth" class="calendar-nav-btn" aria-label="Tháng trước">&lsaquo;</button>
-                <span id="calMonthLabel" class="calendar-month-text">tháng 10 2026</span>
-                <button id="calNextMonth" class="calendar-nav-btn" aria-label="Tháng sau">&rsaquo;</button>
-              </div>
-            </div>
-
-            <table class="calendar-table">
-              <thead>
-                <tr>
-                  <th>CN</th>
-                  <th>T2</th>
-                  <th>T3</th>
-                  <th>T4</th>
-                  <th>T5</th>
-                  <th>T6</th>
-                  <th>T7</th>
-                </tr>
-              </thead>
-              <tbody id="calTableBody">
-                <!-- Rendered via JavaScript -->
-              </tbody>
-            </table>
-          </div>
-
-          <div class="calendar-legend border-top pt-2 mt-3">
-            <span><span class="cal-dot cal-dot-incident d-inline-block me-1"></span>Sự cố</span>
-            <span><span class="cal-dot cal-dot-maint d-inline-block me-1"></span>Bảo trì</span>
-          </div>
-        </div>
-      </div>
-
-    </div>
-
-    <!-- ── KHỐI DƯỚI: HỆ SINH THÁI 7 THẺ CHỨC NĂNG (STATUS PAGE ECOSYSTEM) ── -->
-    <section class="dashboard-features-hub">
-
-      <!-- Tiêu đề danh mục tinh gọn -->
-      <div class="features-section-header">
-        <div class="d-flex align-items-center gap-2">
-          <span class="header-accent-bar"></span>
-          <h6 class="section-title-text mb-0">
-            Danh mục chức năng hệ thống
-          </h6>
-        </div>
-        <div class="section-note-text">
-          <i class="fa-solid fa-arrow-pointer me-1"></i>Nhấp vào từng chức năng để mở bảng điều khiển tương tác
-        </div>
-      </div>
-
-      <!-- Hàng 7 ô chức năng lộ rõ 100%, không bị bất kỳ khối nào đè lấn -->
-      <div id="servicesGridContainer" class="services-grid">
-        <!-- Rendered via JavaScript from STATUS_PAGE_FEATURES -->
-      </div>
-
-    </section>
-
-  </main>
-
-  </main>
-
-  <!-- ══════════════════════════════════════════════════════════
-     FOOTER
-  ══════════════════════════════════════════════════════════════ -->
-  <footer class="utc-footer text-center">
-    <div class="container-fluid px-4">
-      <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
-        <div class="small">
+      <!-- FOOTER -->
+      <footer class="uth-footer">
+        <div>
           <strong>UTH STATUS</strong> &bull; Trung tâm CNTT – Trường Đại học Giao thông Vận tải (UTH)
         </div>
-        <div class="small">
-          <a href="#" onclick="openJsonModal(); return false;" class="text-decoration-none text-muted me-3"><i
-              class="fa-solid fa-code me-1"></i>RESTful API</a>
-          <a href="admin/login.php" class="text-decoration-none text-muted"><i
-              class="fa-solid fa-shield-halved me-1"></i>Khu vực Quản trị</a>
+        <div class="d-flex align-items-center gap-3">
+          <a href="<?= ($adminRole === 'admin' || $adminRole === 'editor') ? 'admin/index.php' : 'admin/login.php' ?>">
+            <i class="fa-solid fa-shield-halved me-1"></i>Khu vực Quản trị
+          </a>
         </div>
-      </div>
+      </footer>
+
     </div>
-  </footer>
+  </div>
 
   <!-- ══════════════════════════════════════════════════════════
      MODALS (CLICK ON ANY FEATURE TO SHOW DETAIL)
@@ -623,31 +813,6 @@ try {
           <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
         </div>
         <div id="dayEventsModalBody" class="modal-body"></div>
-      </div>
-    </div>
-  </div>
-
-  <!-- 5. Modal: Xem Dữ Liệu JSON API -->
-  <div class="modal fade" id="modalJsonData" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-centered">
-      <div class="modal-content utc-modal">
-        <div class="modal-header">
-          <h5 class="modal-title fw-700"><i class="fa-solid fa-code me-2" style="color:var(--teal-primary)"></i>Dữ liệu
-            JSON Trạng thái (/api/status.php)</h5>
-          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-        </div>
-        <div class="modal-body">
-          <div class="d-flex justify-content-between align-items-center mb-2">
-            <span class="small text-muted">Phản hồi chuẩn RESTful JSON theo thời gian thực</span>
-            <div>
-              <button class="btn btn-sm btn-outline-secondary me-2" onclick="copyJsonToClipboard()"><i
-                  class="fa-regular fa-copy me-1"></i>Sao chép</button>
-              <a href="api/status.php" target="_blank" class="btn btn-sm btn-primary"><i
-                  class="fa-solid fa-arrow-up-right-from-square me-1"></i>Mở Tab Mới</a>
-            </div>
-          </div>
-          <pre id="jsonCodeBox" class="json-code-box"></pre>
-        </div>
       </div>
     </div>
   </div>
@@ -962,55 +1127,6 @@ try {
     </div>
   </div>
 
-  <!-- 11. Modal: Component Health Checks (APIs & Latency Probe) -->
-  <div class="modal fade" id="modalHealthChecks" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
-      <div class="modal-content utc-modal">
-        <div class="modal-header">
-          <h5 class="modal-title fw-700" style="color:#06b6d4">
-            <i class="fa-solid fa-network-wired me-2"></i>Component Health Checks – Kiểm Tra Sức Khỏe Endpoint &amp; Độ
-            Trễ Live
-          </h5>
-          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-        </div>
-        <div class="modal-body p-4">
-          <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
-            <div>
-              <span class="fw-700 fs-6 text-dark me-2">Bảng kiểm tra tự động Endpoint (Live HTTP Latency Probe)</span>
-              <span id="healthCheckLastRun" class="text-muted small">Sẵn sàng kiểm tra</span>
-            </div>
-            <button id="btnRunHealthProbe" class="btn btn-sm btn-outline-info fw-600"
-              onclick="triggerHealthCheckProbe()">
-              <i class="fa-solid fa-rotate me-1"></i>Chạy Kiểm Tra Ngay (Run Probe)
-            </button>
-          </div>
-
-          <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0">
-              <thead class="table-light small text-uppercase">
-                <tr>
-                  <th>Dịch vụ / Endpoint</th>
-                  <th>URL Kiểm tra</th>
-                  <th>Mã HTTP</th>
-                  <th>Độ trễ Latency</th>
-                  <th>Trạng thái Đánh giá</th>
-                </tr>
-              </thead>
-              <tbody id="healthProbeTableBody">
-                <tr>
-                  <td colspan="5" class="text-center py-4 text-muted">
-                    Nhấp nút <strong>"Chạy Kiểm Tra Ngay"</strong> để bắt đầu quét độ trễ và trạng thái HTTP của các
-                    dịch vụ.
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-
   <!-- 7. Offcanvas: Sidebar Menu -->
   <div class="offcanvas offcanvas-start" tabindex="-1" id="offcanvasSidebar" aria-labelledby="offcanvasSidebarLabel">
     <div class="offcanvas-header border-bottom">
@@ -1031,10 +1147,6 @@ try {
         <li class="nav-item">
           <a class="nav-link text-dark" href="#" onclick="openMaintenancesModal(); return false;"><i
               class="fa-solid fa-screwdriver-wrench me-2 text-warning"></i>Kế hoạch Bảo trì</a>
-        </li>
-        <li class="nav-item">
-          <a class="nav-link text-dark" href="#" onclick="openJsonModal(); return false;"><i
-              class="fa-solid fa-code me-2 text-info"></i>Dữ liệu JSON API</a>
         </li>
         <?php if ($adminRole === 'admin' || $adminRole === 'editor'): ?>
         <li class="nav-item">
@@ -1064,9 +1176,9 @@ try {
   <!-- Bootstrap 5 Bundle JS -->
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <!-- Application JS -->
-  <script src="assets/js/app.js?v=3.7"></script>
+  <script src="assets/js/app.js?v=4.0"></script>
   <!-- AI Assistant Chatbot JS -->
-  <script src="assets/js/ai_chat.js?v=1.0"></script>
+  <script src="assets/js/ai_chat.js?v=1.1"></script>
 </body>
 
 </html>

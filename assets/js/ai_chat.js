@@ -193,8 +193,7 @@
     launcher.className = 'utc-ai-launcher';
     launcher.innerHTML = `
       <div class="utc-ai-pill-label" id="utcAiPill" onclick="window.utcAiToggle(true)">
-        <i class="fa-solid fa-sparkles text-warning"></i>
-        <span>Hỏi Trợ lý AI UTH</span>
+        <span>Hỏi Trợ lý AI UTH ✨</span>
       </div>
       <button class="utc-ai-btn" id="utcAiBtn" title="Trợ lý ảo UTH STATUS (Hỏi sự cố, LMS, Wifi...)" onclick="window.utcAiToggle()">
         <i class="fa-solid fa-robot"></i>

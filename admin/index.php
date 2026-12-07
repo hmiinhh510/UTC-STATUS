@@ -20,6 +20,7 @@ require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../config/permissions.php';
 require_once __DIR__ . '/../config/service_status.php';
 require_once __DIR__ . '/../api/health_check_runner.php';
+require_once __DIR__ . '/../config/notifier.php';
 
 $pdo = Database::getInstance();
 $pdo->exec("SET NAMES utf8mb4");
@@ -104,6 +105,46 @@ function logAction(PDO $pdo, int $userId, string $username, string $action, stri
     } catch (Throwable $e) {
         error_log('[AuditLog Error] ' . $e->getMessage());
     }
+}
+
+/**
+ * Fetch human-readable service names for a list of service IDs.
+ *
+ * @param array<int, int|string> $serviceIds
+ * @return array<int, string>
+ */
+function fetchServiceNamesByIds(PDO $pdo, array $serviceIds): array {
+    $ids = array_values(array_unique(array_filter(array_map('intval', $serviceIds), static fn(int $id): bool => $id > 0)));
+    if ($ids === []) {
+        return [];
+    }
+
+    $placeholders = implode(',', array_fill(0, count($ids), '?'));
+    $stmt = $pdo->prepare("SELECT name FROM services WHERE id IN ({$placeholders}) ORDER BY sort_order ASC, id ASC");
+    $stmt->execute($ids);
+    return array_values(array_map('strval', $stmt->fetchAll(PDO::FETCH_COLUMN)));
+}
+
+/**
+ * Dispatch alert notifications after DB commit and return concise summary text.
+ *
+ * @param array<string, mixed> $payload
+ */
+function dispatchAdminNotification(
+    PDO $pdo,
+    int $adminId,
+    string $adminName,
+    string $eventType,
+    string $targetType,
+    int $targetId,
+    array $payload
+): string {
+    $stats = notifyVerifiedSubscribers($pdo, $eventType, $payload);
+    $summary = formatNotificationSummary($stats);
+    if (($stats['total'] ?? 0) > 0) {
+        logAction($pdo, $adminId, $adminName, 'dispatch_notifications', $targetType, $targetId, "[{$eventType}] {$summary}");
+    }
+    return $summary;
 }
 
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
@@ -390,7 +431,25 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
 
                     $pdo->commit();
                     logAction($pdo, $adminId, $adminName, 'create_incident', 'incident', $incidentId, "Ghi nhận sự cố #{$incidentId}: {$title}");
-                    setFlash('success', "Đã ghi nhận sự cố mới #{$incidentId} và tự động cập nhật trạng thái các dịch vụ bị ảnh hưởng!");
+
+                    $notifySummary = '';
+                    $shouldNotify = !isset($_POST['notify_subscribers_present']) || !empty($_POST['notify_subscribers']);
+                    if ($shouldNotify) {
+                        $serviceNames = fetchServiceNamesByIds($pdo, $serviceIds);
+                        $notifySummary = dispatchAdminNotification($pdo, $adminId, $adminName, 'incident_created', 'incident', $incidentId, [
+                            'id' => $incidentId,
+                            'title' => $title,
+                            'severity' => $severity,
+                            'status' => $status,
+                            'services' => $serviceNames,
+                            'message' => $message,
+                        ]);
+                    }
+                    $flashText = "Đã ghi nhận sự cố mới #{$incidentId} và tự động cập nhật trạng thái các dịch vụ bị ảnh hưởng!";
+                    if ($notifySummary !== '') {
+                        $flashText .= ' ' . $notifySummary;
+                    }
+                    setFlash('success', $flashText);
                 }
                 break;
 
@@ -490,10 +549,11 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
 
                     $svcStmt = $pdo->prepare('SELECT service_id FROM incident_services WHERE incident_id = :inc_id');
                     $svcStmt->execute([':inc_id' => $incidentId]);
-                    foreach ($svcStmt->fetchAll(PDO::FETCH_COLUMN) as $affectedServiceId) {
+                    $affectedServiceIds = array_map('intval', $svcStmt->fetchAll(PDO::FETCH_COLUMN));
+                    foreach ($affectedServiceIds as $affectedServiceId) {
                         reconcileServiceStatus(
                             $pdo,
-                            (int) $affectedServiceId,
+                            $affectedServiceId,
                             $adminId,
                             "Cập nhật trạng thái sự cố #{$incidentId} sang {$status}"
                         );
@@ -501,7 +561,29 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
 
                     $pdo->commit();
                     logAction($pdo, $adminId, $adminName, 'update_incident', 'incident', $incidentId, "Cập nhật tiến độ sự cố #{$incidentId} sang: {$status}");
-                    setFlash('success', "Đã thêm cập nhật tiến độ sự cố #{$incidentId}" . ($status === 'resolved' ? ' và đồng bộ lại trạng thái dịch vụ theo các sự cố/bảo trì còn hoạt động!' : '!'));
+
+                    $notifySummary = '';
+                    $shouldNotify = !isset($_POST['notify_subscribers_present']) || !empty($_POST['notify_subscribers']);
+                    if ($shouldNotify) {
+                        $metaStmt = $pdo->prepare('SELECT title, severity FROM incidents WHERE id = :id');
+                        $metaStmt->execute([':id' => $incidentId]);
+                        $incMeta = $metaStmt->fetch() ?: [];
+                        $serviceNames = fetchServiceNamesByIds($pdo, $affectedServiceIds);
+                        $eventType = ($status === 'resolved') ? 'incident_resolved' : 'incident_updated';
+                        $notifySummary = dispatchAdminNotification($pdo, $adminId, $adminName, $eventType, 'incident', $incidentId, [
+                            'id' => $incidentId,
+                            'title' => (string) ($incMeta['title'] ?? "Sự cố #{$incidentId}"),
+                            'severity' => (string) ($incMeta['severity'] ?? 'major'),
+                            'status' => $status,
+                            'services' => $serviceNames,
+                            'message' => $message,
+                        ]);
+                    }
+                    $flashText = "Đã thêm cập nhật tiến độ sự cố #{$incidentId}" . ($status === 'resolved' ? ' và đồng bộ lại trạng thái dịch vụ theo các sự cố/bảo trì còn hoạt động!' : '!');
+                    if ($notifySummary !== '') {
+                        $flashText .= ' ' . $notifySummary;
+                    }
+                    setFlash('success', $flashText);
                 }
                 break;
 
@@ -522,10 +604,11 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
 
                     $svcStmt = $pdo->prepare('SELECT service_id FROM incident_services WHERE incident_id = :inc_id');
                     $svcStmt->execute([':inc_id' => $incidentId]);
-                    foreach ($svcStmt->fetchAll(PDO::FETCH_COLUMN) as $affectedServiceId) {
+                    $affectedServiceIds = array_map('intval', $svcStmt->fetchAll(PDO::FETCH_COLUMN));
+                    foreach ($affectedServiceIds as $affectedServiceId) {
                         reconcileServiceStatus(
                             $pdo,
-                            (int) $affectedServiceId,
+                            $affectedServiceId,
                             $adminId,
                             "Khôi phục khi đóng sự cố #{$incidentId}"
                         );
@@ -533,7 +616,24 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
 
                     $pdo->commit();
                     logAction($pdo, $adminId, $adminName, 'resolve_incident', 'incident', $incidentId, "Đóng nhanh sự cố #{$incidentId}");
-                    setFlash('success', "Đã đóng sự cố #{$incidentId} và đồng bộ lại trạng thái các dịch vụ liên quan!");
+
+                    $metaStmt = $pdo->prepare('SELECT title, severity FROM incidents WHERE id = :id');
+                    $metaStmt->execute([':id' => $incidentId]);
+                    $incMeta = $metaStmt->fetch() ?: [];
+                    $serviceNames = fetchServiceNamesByIds($pdo, $affectedServiceIds);
+                    $notifySummary = dispatchAdminNotification($pdo, $adminId, $adminName, 'incident_resolved', 'incident', $incidentId, [
+                        'id' => $incidentId,
+                        'title' => (string) ($incMeta['title'] ?? "Sự cố #{$incidentId}"),
+                        'severity' => (string) ($incMeta['severity'] ?? 'major'),
+                        'status' => 'resolved',
+                        'services' => $serviceNames,
+                        'message' => 'Sự cố đã được khắc phục hoàn toàn. Toàn bộ dịch vụ hoạt động bình thường trở lại.',
+                    ]);
+                    $flashText = "Đã đóng sự cố #{$incidentId} và đồng bộ lại trạng thái các dịch vụ liên quan!";
+                    if ($notifySummary !== '') {
+                        $flashText .= ' ' . $notifySummary;
+                    }
+                    setFlash('success', $flashText);
                 }
                 break;
 
@@ -2097,6 +2197,13 @@ $aiSettings = loadAiSettings();
                       <div class="mb-3">
                         <label class="form-label small fw-600">Nội dung thông báo mới <span class="text-danger">*</span></label>
                         <textarea name="message" class="form-control" rows="3" required placeholder="Mô tả tiến độ khắc phục..."></textarea>
+                      </div>
+                      <input type="hidden" name="notify_subscribers_present" value="1" />
+                      <div class="form-check">
+                        <input class="form-check-input" type="checkbox" name="notify_subscribers" value="1" id="chkNotifyUpdInc<?= $inc['id'] ?>" checked />
+                        <label class="form-check-label small" for="chkNotifyUpdInc<?= $inc['id'] ?>">
+                          Gửi cảnh báo tự động qua Email / Slack tới người đăng ký đã xác thực
+                        </label>
                       </div>
                     </div>
                     <div class="modal-footer border-0">
@@ -3822,6 +3929,13 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
             <div class="mb-3">
               <label class="form-label small fw-600">Thông báo gửi người dùng <span class="text-danger">*</span></label>
               <textarea name="message" class="form-control" rows="3" required placeholder="Đội ngũ kỹ thuật đang kiểm tra xử lý..."></textarea>
+            </div>
+            <input type="hidden" name="notify_subscribers_present" value="1" />
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" name="notify_subscribers" value="1" id="chkNotifyAddIncident" checked />
+              <label class="form-check-label small" for="chkNotifyAddIncident">
+                Gửi cảnh báo tự động qua Email / Slack tới người đăng ký đã xác thực
+              </label>
             </div>
           </div>
           <div class="modal-footer border-0">

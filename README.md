@@ -94,6 +94,18 @@ UTH-STATUS/
 - Múi giờ ứng dụng/database mặc định là `Asia/Ho_Chi_Minh` (GMT+7). Nếu chạy sau reverse proxy hoặc domain khác, đặt `UTH_STATUS_BASE_URL` thành URL gốc công khai, ví dụ `https://status.example.edu.vn`.
 - Khôi phục mật khẩu gửi OTP bằng PHP `mail()`; cần cấu hình mail transport trong PHP/XAMPP và đặt `UTH_STATUS_MAIL_FROM` thành địa chỉ gửi hợp lệ. OTP chỉ được lưu dạng băm, không hiển thị trên trang.
 
+### Cấu hình Gmail SMTP gửi OTP cho Sinh viên
+- Khi **Sinh viên** đăng ký mới hoặc đăng nhập tại `admin/login.php` / `admin/register.php`, hệ thống yêu cầu xác thực mã OTP 6 chữ số (hiệu lực 5 phút, tối đa 5 lần nhập sai, chờ 60 giây giữa các lần gửi lại). Tài khoản `admin` vẫn đăng nhập trực tiếp.
+- Nếu nâng cấp từ CSDL cũ, chạy migration tạo bảng `auth_otps`:
+  ```powershell
+  Get-Content database\auth_otp_migration.sql | & "C:\xampp\mysql\bin\mysql.exe" -u root status_page_db
+  ```
+- Để gửi OTP thật tới Gmail của người dùng:
+  1. Bật **Xác minh 2 bước (2-Step Verification)** trên tài khoản Google gửi thư và tạo **Mật khẩu ứng dụng (App Password)** 16 ký tự.
+  2. Sao chép `config/mail_config.example.php` thành `config/mail_config.local.php` (file này đã được `.gitignore`, không bị commit lên Git) và điền `username`, `password`.
+  3. Hoặc cấu hình qua biến môi trường: `UTH_SMTP_HOST`, `UTH_SMTP_PORT`, `UTH_SMTP_ENCRYPTION`, `UTH_SMTP_USER`, `UTH_SMTP_PASS`, `UTH_SMTP_FROM_EMAIL`, `UTH_SMTP_FROM_NAME`.
+- Khi chưa cấu hình `config/mail_config.local.php` hoặc biến môi trường SMTP, hệ thống tự động ghi OTP ra `storage/otp_mail.log` để phục vụ kiểm thử cục bộ.
+
 ---
 
 ## 5. ĐƯỜNG DẪN TRUY CẬP HỆ THỐNG

@@ -864,6 +864,66 @@ unset($_SESSION['flash']);
 $pendingRegisterOtp = is_array($_SESSION['pending_student_register_otp'] ?? null) ? $_SESSION['pending_student_register_otp'] : null;
 $pendingForgotOtp   = is_array($_SESSION['pending_password_reset_otp'] ?? null) ? $_SESSION['pending_password_reset_otp'] : null;
 
+// ── Dữ liệu công khai hiển thị trên trang cổng xác thực ───────
+$publicMaintenances   = [];
+$publicIncidents      = [];
+$publicServiceSummary = [
+    'total'       => 0,
+    'operational' => 0,
+    'disrupted'   => 0,
+    'maintenance' => 0,
+];
+
+try {
+    $maintStmt = $pdo->query(
+        'SELECT m.id, m.title, m.status, m.scheduled_at, m.expected_end,
+                GROUP_CONCAT(DISTINCT s.name ORDER BY s.sort_order ASC SEPARATOR ", ") AS affected_services
+         FROM maintenances m
+         LEFT JOIN maintenance_services ms ON ms.maintenance_id = m.id
+         LEFT JOIN services s ON s.id = ms.service_id
+         WHERE m.status IN ("in_progress", "scheduled")
+         GROUP BY m.id, m.title, m.status, m.scheduled_at, m.expected_end
+         ORDER BY FIELD(m.status, "in_progress", "scheduled"), m.scheduled_at ASC
+         LIMIT 3'
+    );
+    if ($maintStmt) {
+        $publicMaintenances = $maintStmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+    }
+
+    $incStmt = $pdo->query(
+        'SELECT i.id, i.title, i.severity, i.status, i.started_at,
+                GROUP_CONCAT(DISTINCT s.name ORDER BY s.sort_order ASC SEPARATOR ", ") AS affected_services
+         FROM incidents i
+         LEFT JOIN incident_services ins ON ins.incident_id = i.id
+         LEFT JOIN services s ON s.id = ins.service_id
+         WHERE i.status != "resolved"
+         GROUP BY i.id, i.title, i.severity, i.status, i.started_at
+         ORDER BY FIELD(i.severity, "critical", "major", "minor"), i.started_at DESC
+         LIMIT 3'
+    );
+    if ($incStmt) {
+        $publicIncidents = $incStmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+    }
+
+    $svcSumStmt = $pdo->query('SELECT status, COUNT(*) AS cnt FROM services GROUP BY status');
+    if ($svcSumStmt) {
+        foreach ($svcSumStmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $cnt    = (int) ($row['cnt'] ?? 0);
+            $status = (string) ($row['status'] ?? '');
+            $publicServiceSummary['total'] += $cnt;
+            if ($status === 'operational') {
+                $publicServiceSummary['operational'] += $cnt;
+            } elseif ($status === 'maintenance') {
+                $publicServiceSummary['maintenance'] += $cnt;
+            } else {
+                $publicServiceSummary['disrupted'] += $cnt;
+            }
+        }
+    }
+} catch (Throwable $e) {
+    error_log('[Public Auth Bulletin Query Error] ' . $e->getMessage());
+}
+
 ?>
 <!DOCTYPE html>
 <html lang="vi">

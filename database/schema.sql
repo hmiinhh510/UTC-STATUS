@@ -296,7 +296,7 @@ CREATE TABLE IF NOT EXISTS `password_reset_requests` (
 -- ------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS `auth_otps` (
     `id`           INT UNSIGNED NOT NULL AUTO_INCREMENT,
-    `purpose`      ENUM('student_login', 'student_register') NOT NULL,
+    `purpose`      ENUM('student_login', 'student_register', 'password_reset') NOT NULL,
     `user_id`      INT UNSIGNED DEFAULT NULL,
     `email`        VARCHAR(191) NOT NULL,
     `otp_hash`     CHAR(64)     NOT NULL,

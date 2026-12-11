@@ -77,6 +77,25 @@ function openApproveResetModal(reqId, userId, username, fullName, email) {
 })();
 
 // ── Navigation & Deep-Link Hash Tabs ─────────────────────────
+function toggleAdminSidebar(forceClose) {
+  if (typeof forceClose === 'boolean') {
+    document.body.classList.toggle('admin-sidebar-open', !forceClose);
+  } else {
+    document.body.classList.toggle('admin-sidebar-open');
+  }
+}
+
+function updateAdminSectionTitle(triggerBtn) {
+  const titleEl = document.getElementById('adminCurrentSectionTitle');
+  if (!titleEl || !triggerBtn) return;
+  const labelEl = triggerBtn.querySelector('.admin-nav-label');
+  const rawText = labelEl ? labelEl.textContent : triggerBtn.textContent;
+  const cleanTitle = (rawText || '').trim();
+  if (cleanTitle) {
+    titleEl.textContent = cleanTitle;
+  }
+}
+
 function switchAdminTab(targetSelector) {
   const aliasMap = {
     '#services': '#tab-services',
@@ -86,16 +105,20 @@ function switchAdminTab(targetSelector) {
   const triggerBtn = document.querySelector(`#adminTabs button[data-bs-target="${resolved}"]`);
   if (triggerBtn && window.bootstrap && bootstrap.Tab) {
     bootstrap.Tab.getOrCreateInstance(triggerBtn).show();
+    updateAdminSectionTitle(triggerBtn);
     if (history.replaceState) {
       history.replaceState(null, '', resolved);
     }
     triggerBtn.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    toggleAdminSidebar(true);
   }
 }
 
 function initAdminTabHashNavigation() {
   document.querySelectorAll('#adminTabs button[data-bs-toggle="pill"]').forEach(btn => {
     btn.addEventListener('shown.bs.tab', (e) => {
+      updateAdminSectionTitle(e.target);
+      toggleAdminSidebar(true);
       const target = e.target.getAttribute('data-bs-target');
       if (target && history.replaceState) {
         history.replaceState(null, '', target);
@@ -105,6 +128,9 @@ function initAdminTabHashNavigation() {
 
   if (window.location.hash) {
     switchAdminTab(window.location.hash);
+  } else {
+    const activeBtn = document.querySelector('#adminTabs button.nav-link.active');
+    if (activeBtn) updateAdminSectionTitle(activeBtn);
   }
 }
 

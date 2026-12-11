@@ -336,16 +336,27 @@ class FrontendConsistencyTest extends TestCase {
         $expectedTokens = [
             'auth-bg-layer',
             '../assets/img/uth-campus.jpg',
+            'auth-notice-board',
             'Lịch bảo trì sắp tới',
             'Thông báo &amp; Sự cố',
             'authHeroCaption',
-            'dịch vụ ổn định',
         ];
         foreach ($expectedTokens as $token) {
             $this->assertStringContainsString(
                 $token,
                 $html,
                 "Trang đăng nhập nền toàn màn hình phải chứa: {$token}"
+            );
+        }
+
+        $removedTokens = [
+            'auth-live-pills',
+            'dịch vụ ổn định',
+        ];
+        foreach ($removedTokens as $token) {
+            $this->assertFalse(
+                str_contains($html, $token),
+                "Trang đăng nhập không được chứa cụm pill trạng thái đã bỏ: {$token}"
             );
         }
     }

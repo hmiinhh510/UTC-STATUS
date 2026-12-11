@@ -94,7 +94,7 @@ class StudentOtpAuthTest extends TestCase {
         }
     }
 
-    public function testStudentLoginRequiresOtpVerificationFlow(): void {
+    public function testStudentLogsInDirectlyWithoutOtp(): void {
         $suffix      = bin2hex(random_bytes(5));
         $studentUser = 'sv_login_' . $suffix;
         $studentMail = "sv.login.{$suffix}@gmail.com";
@@ -106,14 +106,13 @@ class StudentOtpAuthTest extends TestCase {
              VALUES (:u, :fn, :e, :p, "student", "active", NOW())'
         )->execute([
             ':u'  => $studentUser,
-            ':fn' => 'Sinh Viên Login OTP',
+            ':fn' => 'Sinh Viên Direct Login',
             ':e'  => $studentMail,
             ':p'  => password_hash($password, PASSWORD_DEFAULT),
         ]);
         $studentId = (int) $this->pdo->lastInsertId();
 
         try {
-            // Bước 1: Đăng nhập đúng mật khẩu -> sinh thử thách OTP, chưa hoàn tất đăng nhập
             $this->callEndpoint(
                 'admin/login.php',
                 [],
@@ -127,83 +126,15 @@ class StudentOtpAuthTest extends TestCase {
                 'POST'
             );
 
-            $otpStmt = $this->pdo->prepare(
-                'SELECT id, user_id, consumed_at FROM auth_otps WHERE purpose = :p AND email = :e ORDER BY id DESC LIMIT 1'
-            );
-            $otpStmt->execute([':p' => 'student_login', ':e' => $studentMail]);
-            $challengeRow = $otpStmt->fetch();
-            $this->assertTrue(is_array($challengeRow));
-            $this->assertSame($studentId, (int) $challengeRow['user_id']);
-            $this->assertNull($challengeRow['consumed_at']);
+            $otpCountStmt = $this->pdo->prepare('SELECT COUNT(*) FROM auth_otps WHERE email = :e');
+            $otpCountStmt->execute([':e' => $studentMail]);
+            $this->assertSame(0, (int) $otpCountStmt->fetchColumn(), 'Đăng nhập Sinh viên không được tạo OTP.');
 
-            $loginAuditBefore = $this->pdo->prepare(
+            $loginAuditStmt = $this->pdo->prepare(
                 'SELECT COUNT(*) FROM activity_logs WHERE username = :u AND action = "login"'
             );
-            $loginAuditBefore->execute([':u' => $studentUser]);
-            $this->assertSame(0, (int) $loginAuditBefore->fetchColumn());
-
-            $challengeId = (int) $challengeRow['id'];
-            $knownOtp    = '246810';
-            $this->pdo->prepare('UPDATE auth_otps SET otp_hash = :h WHERE id = :id')
-                ->execute([':h' => hashAuthOtp($knownOtp, 'student_login', $studentMail), ':id' => $challengeId]);
-
-            $pendingSession = [
-                'challenge_id' => $challengeId,
-                'user_id'      => $studentId,
-                'username'     => $studentUser,
-                'full_name'    => 'Sinh Viên Login OTP',
-                'email'        => $studentMail,
-                'remember'     => false,
-                'transport'    => 'log',
-            ];
-
-            // Nhập sai OTP -> tăng attempts, không tiêu thụ challenge
-            $this->callEndpoint(
-                'admin/login.php',
-                ['tab' => 'login', 'otp' => '1'],
-                [
-                    'csrf_token' => $csrf,
-                    'action'     => 'verify_login_otp',
-                    'otp_code'   => '999999',
-                ],
-                [
-                    'csrf_token'                => $csrf,
-                    'pending_student_login_otp' => $pendingSession,
-                ],
-                'POST'
-            );
-
-            $attStmt = $this->pdo->prepare('SELECT attempts, consumed_at FROM auth_otps WHERE id = :id LIMIT 1');
-            $attStmt->execute([':id' => $challengeId]);
-            $attRow = $attStmt->fetch();
-            $this->assertSame(1, (int) $attRow['attempts']);
-            $this->assertNull($attRow['consumed_at']);
-
-            // Bước 2: Nhập đúng OTP -> hoàn tất đăng nhập & tiêu thụ challenge
-            $this->callEndpoint(
-                'admin/login.php',
-                ['tab' => 'login', 'otp' => '1'],
-                [
-                    'csrf_token' => $csrf,
-                    'action'     => 'verify_login_otp',
-                    'otp_code'   => $knownOtp,
-                ],
-                [
-                    'csrf_token'                => $csrf,
-                    'pending_student_login_otp' => $pendingSession,
-                ],
-                'POST'
-            );
-
-            $consumedStmt = $this->pdo->prepare('SELECT consumed_at FROM auth_otps WHERE id = :id LIMIT 1');
-            $consumedStmt->execute([':id' => $challengeId]);
-            $this->assertNotNull($consumedStmt->fetchColumn());
-
-            $loginAuditAfter = $this->pdo->prepare(
-                'SELECT COUNT(*) FROM activity_logs WHERE username = :u AND action = "login"'
-            );
-            $loginAuditAfter->execute([':u' => $studentUser]);
-            $this->assertSame(1, (int) $loginAuditAfter->fetchColumn());
+            $loginAuditStmt->execute([':u' => $studentUser]);
+            $this->assertSame(1, (int) $loginAuditStmt->fetchColumn(), 'Sinh viên phải đăng nhập trực tiếp thành công.');
         } finally {
             $this->pdo->prepare('DELETE FROM auth_otps WHERE email = :e')->execute([':e' => $studentMail]);
             $this->pdo->prepare('DELETE FROM activity_logs WHERE username = :u')->execute([':u' => $studentUser]);

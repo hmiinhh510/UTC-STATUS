@@ -1894,14 +1894,14 @@ $aiSettings = loadAiSettings();
                TAB 1: DỊCH VỤ & QUICK STATUS CHANGE
           ======================================================== -->
           <div class="tab-pane fade show active" id="tab-services">
-            <div class="utc-card p-4">
+            <div class="utc-card p-3 p-md-4">
               <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
                 <div>
-                  <h5 class="fw-800 mb-0" style="color:var(--teal-primary)">Danh Sách Dịch Vụ CNTT</h5>
+                  <h5 class="fw-700 mb-0" style="color:var(--adm-text)">Danh Sách Dịch Vụ CNTT</h5>
                   <p class="text-muted small mb-0">Cập nhật nhanh trạng thái trực tiếp hoặc chỉnh sửa thông tin dịch vụ.</p>
                 </div>
                 <?php if ($adminRole === 'admin'): ?>
-                  <button class="btn btn-sm btn-primary fw-600" style="background-color:var(--teal-primary);border-color:var(--teal-primary)" data-bs-toggle="modal" data-bs-target="#modalAddService">
+                  <button class="btn btn-sm btn-primary fw-600" style="background-color:var(--adm-accent);border-color:var(--adm-accent)" data-bs-toggle="modal" data-bs-target="#modalAddService">
                     <i class="fa-solid fa-plus me-1"></i>Thêm Dịch Vụ Mới
                   </button>
                 <?php endif; ?>
@@ -1926,18 +1926,18 @@ $aiSettings = loadAiSettings();
                 <div class="col-md-2">
                   <select id="svcStatusFilter" class="form-select form-select-sm" onchange="filterServicesTable()">
                     <option value="all">-- Tất cả trạng thái --</option>
-                    <option value="operational">🟢 Hoạt động tốt</option>
-                    <option value="degraded">🟡 Hiệu năng giảm</option>
-                    <option value="partial_outage">🟠 Gián đoạn một phần</option>
-                    <option value="major_outage">🔴 Sự cố nghiêm trọng</option>
-                    <option value="maintenance">🔵 Đang bảo trì</option>
+                    <option value="operational">Hoạt động tốt</option>
+                    <option value="degraded">Hiệu năng giảm</option>
+                    <option value="partial_outage">Gián đoạn một phần</option>
+                    <option value="major_outage">Sự cố nghiêm trọng</option>
+                    <option value="maintenance">Đang bảo trì</option>
                   </select>
                 </div>
-                <div class="col-md-2 d-flex align-items-center gap-2">
-                  <button type="button" class="btn btn-sm btn-outline-secondary flex-grow-1" onclick="resetServiceFilters()" title="Đặt lại bộ lọc">
+                <div class="col-md-2 d-flex align-items-center justify-content-md-end gap-2">
+                  <button type="button" class="btn btn-sm btn-outline-secondary" onclick="resetServiceFilters()" title="Đặt lại bộ lọc">
                     <i class="fa-solid fa-rotate-left"></i>
                   </button>
-                  <span class="badge bg-light text-secondary border text-nowrap" id="svcVisibleCount"><?= count($services) ?>/<?= count($services) ?></span>
+                  <span class="badge bg-light text-secondary border text-nowrap tabular-nums" id="svcVisibleCount"><?= count($services) ?>/<?= count($services) ?></span>
                 </div>
               </div>
 
@@ -1945,10 +1945,9 @@ $aiSettings = loadAiSettings();
                 <table class="table align-middle mb-0" id="servicesTable">
                   <thead>
                     <tr>
-                      <th style="width: 50px;">ID</th>
+                      <th style="width: 52px;">ID</th>
                       <th>Dịch Vụ</th>
                       <th>Phân Nhóm</th>
-                      <th>Icon</th>
                       <th>Trạng Thái</th>
                       <th>Đổi Nhanh Trạng Thái</th>
                       <th>Health Check URL</th>
@@ -1956,30 +1955,37 @@ $aiSettings = loadAiSettings();
                     </tr>
                   </thead>
                   <tbody>
-                    <?php foreach ($services as $s): ?>
+                    <?php
+                      $svcStatusLabels = [
+                        'operational'    => 'Hoạt động tốt',
+                        'degraded'       => 'Hiệu năng giảm',
+                        'partial_outage' => 'Gián đoạn một phần',
+                        'major_outage'   => 'Sự cố nghiêm trọng',
+                        'maintenance'    => 'Đang bảo trì',
+                      ];
+                      foreach ($services as $s):
+                        $stKey = (string) ($s['status'] ?? 'operational');
+                        $stLabel = $svcStatusLabels[$stKey] ?? 'Hoạt động tốt';
+                    ?>
                       <tr class="service-row"
                           data-group="<?= (int)$s['group_id'] ?>"
-                          data-status="<?= htmlspecialchars($s['status']) ?>"
+                          data-status="<?= htmlspecialchars($stKey) ?>"
                           data-search="<?= htmlspecialchars(mb_strtolower(($s['name'] ?? '') . ' ' . ($s['description'] ?? '') . ' ' . ($s['group_name'] ?? ''))) ?>">
                         <td><code>#<?= $s['id'] ?></code></td>
                         <td>
-                          <div class="fw-700 text-dark"><?= htmlspecialchars($s['name']) ?></div>
-                          <div class="text-muted small"><?= htmlspecialchars($s['description'] ?? '') ?></div>
+                          <div class="admin-svc-cell">
+                            <span class="admin-svc-icon"><i class="fa-solid <?= htmlspecialchars($s['icon'] ?? 'fa-server') ?>"></i></span>
+                            <div>
+                              <div class="fw-600"><?= htmlspecialchars($s['name']) ?></div>
+                              <div class="text-muted small"><?= htmlspecialchars($s['description'] ?? '') ?></div>
+                            </div>
+                          </div>
                         </td>
-                        <td><span class="badge bg-secondary"><?= htmlspecialchars($s['group_name'] ?? 'N/A') ?></span></td>
-                        <td><i class="fa-solid <?= htmlspecialchars($s['icon'] ?? 'fa-server') ?> fs-5" style="color:var(--teal-light)"></i></td>
+                        <td><span class="admin-group-tag"><?= htmlspecialchars($s['group_name'] ?? 'N/A') ?></span></td>
                         <td>
-                          <?php
-                            $badgeCls = match($s['status']) {
-                              'operational'    => 'badge-operational',
-                              'degraded'       => 'badge-degraded',
-                              'partial_outage' => 'badge-partial_outage',
-                              'major_outage'   => 'badge-major_outage',
-                              'maintenance'    => 'badge-maintenance',
-                              default          => 'badge-operational'
-                            };
-                          ?>
-                          <span class="utc-badge-status <?= $badgeCls ?>"><?= $s['status'] ?></span>
+                          <span class="admin-status-pill st-<?= htmlspecialchars($stKey) ?>">
+                            <span class="admin-status-dot"></span><?= htmlspecialchars($stLabel) ?>
+                          </span>
                         </td>
                         <td>
                           <?php if ($adminRole !== 'student'): ?>
@@ -1989,20 +1995,20 @@ $aiSettings = loadAiSettings();
                               <input type="hidden" name="action" value="quick_status" />
                               <input type="hidden" name="service_id" value="<?= $s['id'] ?>" />
                               <select name="status" class="form-select form-select-sm" style="width:auto;font-size:0.82rem" onchange="this.form.submit()">
-                                <option value="operational" <?= $s['status']==='operational'?'selected':''?>>🟢 Hoạt động tốt</option>
-                                <option value="degraded" <?= $s['status']==='degraded'?'selected':''?>>🟡 Hiệu năng giảm</option>
-                                <option value="partial_outage" <?= $s['status']==='partial_outage'?'selected':''?>>🟠 Gián đoạn một phần</option>
-                                <option value="major_outage" <?= $s['status']==='major_outage'?'selected':''?>>🔴 Sự cố nghiêm trọng</option>
-                                <option value="maintenance" <?= $s['status']==='maintenance'?'selected':''?>>🔵 Đang bảo trì</option>
+                                <option value="operational" <?= $stKey==='operational'?'selected':''?>>Hoạt động tốt</option>
+                                <option value="degraded" <?= $stKey==='degraded'?'selected':''?>>Hiệu năng giảm</option>
+                                <option value="partial_outage" <?= $stKey==='partial_outage'?'selected':''?>>Gián đoạn một phần</option>
+                                <option value="major_outage" <?= $stKey==='major_outage'?'selected':''?>>Sự cố nghiêm trọng</option>
+                                <option value="maintenance" <?= $stKey==='maintenance'?'selected':''?>>Đang bảo trì</option>
                               </select>
                             </form>
                           <?php else: ?>
-                            <span class="badge bg-light text-muted border py-1 px-2"><i class="fa-solid fa-lock me-1"></i>Chỉ xem</span>
+                            <span class="admin-group-tag"><i class="fa-solid fa-lock me-1"></i>Chỉ xem</span>
                           <?php endif; ?>
                         </td>
                         <td>
                           <?php if (!empty($s['check_url'])): ?>
-                            <a href="<?= htmlspecialchars($s['check_url']) ?>" target="_blank" class="small text-truncate d-inline-block" style="max-width:140px" title="<?= htmlspecialchars($s['check_url']) ?>">
+                            <a href="<?= htmlspecialchars($s['check_url']) ?>" target="_blank" class="small text-truncate d-inline-block" style="max-width:165px" title="<?= htmlspecialchars($s['check_url']) ?>">
                               <i class="fa-solid fa-link me-1"></i><?= htmlspecialchars($s['check_url']) ?>
                             </a>
                           <?php else: ?>

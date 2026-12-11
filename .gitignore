@@ -8,4 +8,5 @@ Thumbs.db
 .idea/
 scratch/
 storage/
+config/mail_config.local.php
 

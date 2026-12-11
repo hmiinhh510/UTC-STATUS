@@ -865,14 +865,8 @@ $pendingRegisterOtp = is_array($_SESSION['pending_student_register_otp'] ?? null
 $pendingForgotOtp   = is_array($_SESSION['pending_password_reset_otp'] ?? null) ? $_SESSION['pending_password_reset_otp'] : null;
 
 // ── Dữ liệu công khai hiển thị trên trang cổng xác thực ───────
-$publicMaintenances   = [];
-$publicIncidents      = [];
-$publicServiceSummary = [
-    'total'       => 0,
-    'operational' => 0,
-    'disrupted'   => 0,
-    'maintenance' => 0,
-];
+$publicMaintenances = [];
+$publicIncidents    = [];
 
 try {
     $maintStmt = $pdo->query(
@@ -903,22 +897,6 @@ try {
     );
     if ($incStmt) {
         $publicIncidents = $incStmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
-    }
-
-    $svcSumStmt = $pdo->query('SELECT status, COUNT(*) AS cnt FROM services GROUP BY status');
-    if ($svcSumStmt) {
-        foreach ($svcSumStmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
-            $cnt    = (int) ($row['cnt'] ?? 0);
-            $status = (string) ($row['status'] ?? '');
-            $publicServiceSummary['total'] += $cnt;
-            if ($status === 'operational') {
-                $publicServiceSummary['operational'] += $cnt;
-            } elseif ($status === 'maintenance') {
-                $publicServiceSummary['maintenance'] += $cnt;
-            } else {
-                $publicServiceSummary['disrupted'] += $cnt;
-            }
-        }
     }
 } catch (Throwable $e) {
     error_log('[Public Auth Bulletin Query Error] ' . $e->getMessage());
@@ -953,7 +931,7 @@ try {
       display: flex;
       align-items: center;
       justify-content: center;
-      background-color: #063937;
+      background-color: #e2e8f0;
       font-family: var(--font-family);
       padding: 0;
       margin: 0;
@@ -961,14 +939,14 @@ try {
       overflow-x: hidden;
     }
 
-    /* Full-Screen Sharp UTH Campus Background */
+    /* Full-Screen Bright Daylight UTH Campus Background */
     .auth-bg-layer {
       position: fixed;
       inset: 0;
       z-index: 0;
       pointer-events: none;
       overflow: hidden;
-      background-color: #074643;
+      background-color: #e2e8f0;
     }
 
     .auth-bg-img {
@@ -982,20 +960,12 @@ try {
     .auth-bg-scrim {
       position: absolute;
       inset: 0;
-      background:
-        linear-gradient(
-          180deg,
-          rgba(4, 38, 37, 0.14) 0%,
-          rgba(4, 38, 37, 0.08) 38%,
-          rgba(4, 38, 37, 0.68) 68%,
-          rgba(3, 29, 28, 0.94) 100%
-        ),
-        linear-gradient(
-          90deg,
-          rgba(3, 32, 31, 0.42) 0%,
-          rgba(3, 32, 31, 0.06) 52%,
-          rgba(3, 32, 31, 0.28) 100%
-        );
+      background: linear-gradient(
+        180deg,
+        rgba(255, 255, 255, 0.0) 0%,
+        rgba(255, 255, 255, 0.04) 55%,
+        rgba(15, 23, 42, 0.16) 100%
+      );
     }
 
     .auth-wrapper {
@@ -1012,122 +982,67 @@ try {
       grid-template-columns: minmax(0, 1.32fr) minmax(395px, 445px);
       gap: 2rem;
       min-height: calc(100vh - 3rem);
-      align-items: stretch;
+      align-items: end;
     }
 
-    /* Left Showcase Stage over Crisp Campus Photo */
+    /* Left Showcase Column (Notice Board sitting low so campus building stays open & bright) */
     .auth-stage-info {
       display: flex;
       flex-direction: column;
-      justify-content: space-between;
-      gap: 1.5rem;
-      color: #ffffff;
-      padding: 0.35rem 0;
+      justify-content: flex-end;
       min-width: 0;
     }
 
-    .auth-stage-top {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 0.65rem;
+    .auth-notice-board {
+      background: rgba(255, 255, 255, 0.96);
+      border: 1px solid #dbe4ea;
+      border-top: 3px solid var(--auth-brand);
+      border-radius: 12px;
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14);
+      overflow: hidden;
     }
 
-    .auth-hero-eyebrow {
-      display: inline-flex;
-      align-items: center;
-      gap: 7px;
-      width: fit-content;
-      padding: 0.42rem 0.9rem;
-      border-radius: 999px;
-      font-size: 0.74rem;
-      font-weight: 700;
-      letter-spacing: 0.5px;
-      text-transform: uppercase;
-      background: rgba(5, 58, 56, 0.78);
-      backdrop-filter: blur(8px);
-      border: 1px solid rgba(255, 255, 255, 0.25);
-      color: #ecfdf5;
-      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
-    }
-
-    .auth-live-pills {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0.45rem;
-    }
-
-    .auth-live-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 0.38rem 0.75rem;
-      border-radius: 999px;
-      font-size: 0.75rem;
-      font-weight: 600;
-      background: rgba(15, 23, 42, 0.68);
-      backdrop-filter: blur(8px);
-      border: 1px solid rgba(255, 255, 255, 0.2);
-      color: #f8fafc;
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-    }
-
-    .auth-live-dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      flex-shrink: 0;
-    }
-
-    .auth-stage-bottom {
-      display: flex;
-      flex-direction: column;
-      gap: 1rem;
-      margin-top: auto;
-    }
-
-    .auth-hero-heading-box {
-      background: rgba(4, 39, 38, 0.74);
-      backdrop-filter: blur(10px);
-      border: 1px solid rgba(255, 255, 255, 0.18);
-      border-radius: 16px;
-      padding: 1rem 1.25rem;
-      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.22);
+    .auth-notice-head {
+      background: #f8fafc;
+      border-bottom: 1px solid #e2e8f0;
+      padding: 0.9rem 1.25rem;
     }
 
     .auth-hero-title {
-      font-size: 1.48rem;
+      font-size: 1.15rem;
       font-weight: 800;
-      line-height: 1.25;
-      letter-spacing: -0.3px;
-      margin: 0 0 0.35rem 0;
-      color: #ffffff;
+      line-height: 1.3;
+      letter-spacing: -0.2px;
+      margin: 0 0 0.25rem 0;
+      color: #0f172a;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
     }
 
     .auth-hero-desc {
-      font-size: 0.88rem;
-      line-height: 1.5;
-      color: rgba(236, 253, 245, 0.9);
+      font-size: 0.84rem;
+      line-height: 1.45;
+      color: #475569;
       margin: 0;
     }
 
     .auth-bulletin-grid {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 0.9rem;
+      background: #ffffff;
     }
 
     .auth-bulletin-card {
-      background: rgba(6, 37, 36, 0.84);
-      backdrop-filter: blur(12px);
-      border: 1px solid rgba(255, 255, 255, 0.18);
-      border-radius: 16px;
-      padding: 0.95rem 1.05rem;
-      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.24);
+      padding: 0.95rem 1.15rem 1.05rem;
       display: flex;
       flex-direction: column;
-      gap: 0.65rem;
+      gap: 0.6rem;
       min-width: 0;
+    }
+
+    .auth-bulletin-card + .auth-bulletin-card {
+      border-left: 1px solid #e2e8f0;
     }
 
     .auth-bulletin-header {
@@ -1135,27 +1050,28 @@ try {
       align-items: center;
       justify-content: space-between;
       gap: 0.5rem;
-      padding-bottom: 0.5rem;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+      padding-bottom: 0.45rem;
+      border-bottom: 1px solid #f1f5f9;
     }
 
     .auth-bulletin-title {
       display: flex;
       align-items: center;
-      gap: 0.5rem;
+      gap: 0.45rem;
       font-size: 0.84rem;
       font-weight: 700;
-      color: #ffffff;
+      color: #0f172a;
       margin: 0;
     }
 
     .auth-bulletin-count {
       font-size: 0.7rem;
       font-weight: 700;
-      padding: 0.18rem 0.52rem;
-      border-radius: 999px;
-      background: rgba(255, 255, 255, 0.14);
-      color: #d1fae5;
+      padding: 0.15rem 0.5rem;
+      border-radius: 6px;
+      background: #f1f5f9;
+      color: #475569;
+      border: 1px solid #e2e8f0;
       flex-shrink: 0;
     }
 
@@ -1166,9 +1082,9 @@ try {
     }
 
     .auth-bulletin-item {
-      background: rgba(255, 255, 255, 0.07);
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      border-radius: 10px;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
       padding: 0.58rem 0.72rem;
     }
 
@@ -1177,13 +1093,13 @@ try {
       align-items: flex-start;
       justify-content: space-between;
       gap: 0.5rem;
-      margin-bottom: 0.28rem;
+      margin-bottom: 0.25rem;
     }
 
     .auth-bulletin-item-title {
       font-size: 0.8rem;
       font-weight: 700;
-      color: #f8fafc;
+      color: #1e293b;
       line-height: 1.35;
       display: -webkit-box;
       -webkit-line-clamp: 2;
@@ -1195,32 +1111,32 @@ try {
       font-size: 0.66rem;
       font-weight: 700;
       padding: 0.14rem 0.45rem;
-      border-radius: 6px;
+      border-radius: 5px;
       white-space: nowrap;
       flex-shrink: 0;
     }
 
     .auth-bulletin-pill.is-warning {
-      background: rgba(245, 158, 11, 0.22);
-      color: #fde68a;
-      border: 1px solid rgba(251, 191, 36, 0.35);
+      background: #fef3c7;
+      color: #92400e;
+      border: 1px solid #fde68a;
     }
 
     .auth-bulletin-pill.is-info {
-      background: rgba(56, 189, 248, 0.22);
-      color: #bae6fd;
-      border: 1px solid rgba(56, 189, 248, 0.35);
+      background: #e0f2fe;
+      color: #0369a1;
+      border: 1px solid #bae6fd;
     }
 
     .auth-bulletin-pill.is-danger {
-      background: rgba(239, 68, 68, 0.24);
-      color: #fecaca;
-      border: 1px solid rgba(248, 113, 113, 0.4);
+      background: #fee2e2;
+      color: #b91c1c;
+      border: 1px solid #fecaca;
     }
 
     .auth-bulletin-meta {
       font-size: 0.72rem;
-      color: rgba(226, 232, 240, 0.82);
+      color: #64748b;
       display: flex;
       flex-wrap: wrap;
       gap: 0.35rem 0.75rem;
@@ -1229,40 +1145,32 @@ try {
 
     .auth-bulletin-empty {
       font-size: 0.78rem;
-      color: rgba(209, 250, 229, 0.82);
+      color: #475569;
       padding: 0.45rem 0.25rem;
       display: flex;
       align-items: center;
       gap: 0.5rem;
     }
 
-    /* Right Column Floating Form Card */
+    /* Right Column Crisp White Form Card */
     .auth-card-wrap {
       display: flex;
       align-items: center;
       justify-content: flex-end;
+      align-self: center;
     }
 
     .auth-card {
       width: 100%;
-      background: rgba(255, 255, 255, 0.97);
-      border: 1px solid rgba(255, 255, 255, 0.8);
-      border-radius: 22px;
+      background: #ffffff;
+      border: 1px solid #dbe4ea;
+      border-top: 3px solid var(--auth-brand);
+      border-radius: 14px;
       padding: 2rem 2.1rem;
       position: relative;
       overflow: hidden;
-      box-shadow: 0 25px 55px -12px rgba(3, 35, 34, 0.45), 0 4px 14px rgba(0, 0, 0, 0.08);
-      transition: all 0.3s ease;
-    }
-
-    .auth-card::before {
-      content: "";
-      position: absolute;
-      top: 0;
-      left: 0;
-      right: 0;
-      height: 4px;
-      background: linear-gradient(90deg, var(--auth-brand), var(--auth-brand-light), #10b981);
+      box-shadow: 0 14px 36px rgba(15, 23, 42, 0.16);
+      transition: all 0.2s ease;
     }
 
     .auth-card .alert-dismissible {
@@ -1275,13 +1183,12 @@ try {
       height: 48px;
       background-color: var(--auth-brand-soft);
       color: var(--auth-brand);
-      border-radius: 14px;
+      border-radius: 12px;
       display: flex;
       align-items: center;
       justify-content: center;
       font-size: 1.45rem;
       margin: 0 auto 0.65rem auto;
-      box-shadow: 0 4px 10px rgba(0, 122, 120, 0.12);
     }
 
     .auth-title {
@@ -1325,6 +1232,11 @@ try {
     @media (max-width: 640px) {
       .auth-bulletin-grid {
         grid-template-columns: 1fr;
+      }
+
+      .auth-bulletin-card + .auth-bulletin-card {
+        border-left: none;
+        border-top: 1px solid #e2e8f0;
       }
 
       .auth-card {
@@ -1651,32 +1563,14 @@ $incStatusLabels = [
   <div class="auth-wrapper">
     <div class="auth-viewport">
 
-      <!-- Left Stage: Campus Visual + Live Maintenances & Announcements -->
+      <!-- Left Stage: Clean White Notice Board over Bright Campus Photo -->
       <section class="auth-stage-info" aria-label="Thông tin hệ thống UTH STATUS">
-        <div class="auth-stage-top">
-          <div class="auth-hero-eyebrow">
-            <i class="fa-solid fa-building-columns"></i>
-            <span>Cổng Giám Sát Dịch Vụ CNTT &bull; UTH</span>
-          </div>
-          <div class="auth-live-pills">
-            <span class="auth-live-pill">
-              <span class="auth-live-dot" style="background:#10b981;"></span>
-              <?= (int) $publicServiceSummary['operational'] ?>/<?= (int) $publicServiceSummary['total'] ?> dịch vụ ổn định
-            </span>
-            <span class="auth-live-pill">
-              <span class="auth-live-dot" style="background:#f59e0b;"></span>
-              <?= count($publicMaintenances) ?> lịch bảo trì
-            </span>
-            <span class="auth-live-pill">
-              <span class="auth-live-dot" style="background:<?= count($publicIncidents) > 0 ? '#ef4444' : '#38bdf8' ?>;"></span>
-              <?= count($publicIncidents) ?> thông báo sự cố
-            </span>
-          </div>
-        </div>
-
-        <div class="auth-stage-bottom">
-          <div class="auth-hero-heading-box">
-            <h2 class="auth-hero-title">Đại học Giao thông Vận tải TP.HCM</h2>
+        <div class="auth-notice-board">
+          <div class="auth-notice-head">
+            <h2 class="auth-hero-title">
+              <i class="fa-solid fa-building-columns" style="color: var(--auth-brand);"></i>
+              <span>Đại học Giao thông Vận tải TP.HCM</span>
+            </h2>
             <p class="auth-hero-desc" id="authHeroCaption"><?= htmlspecialchars($initialHeroCaption) ?></p>
           </div>
 
@@ -1725,7 +1619,7 @@ $incStatusLabels = [
             <div class="auth-bulletin-card">
               <div class="auth-bulletin-header">
                 <h3 class="auth-bulletin-title">
-                  <i class="fa-solid fa-bullhorn text-info"></i>
+                  <i class="fa-solid fa-bullhorn text-primary"></i>
                   <span>Thông báo &amp; Sự cố</span>
                 </h3>
                 <span class="auth-bulletin-count"><?= count($publicIncidents) ?> mục</span>
@@ -1748,7 +1642,7 @@ $incStatusLabels = [
                         <span class="auth-bulletin-pill <?= $iMeta['class'] ?>"><?= $iMeta['label'] ?></span>
                       </div>
                       <div class="auth-bulletin-meta">
-                        <span><i class="fa-solid fa-spinner me-1"></i><?= htmlspecialchars($iStatus) ?><?= $iTime !== '' ? ' (' . htmlspecialchars($iTime) . ')' : '' ?></span>
+                        <span><i class="fa-solid fa-circle-info me-1"></i><?= htmlspecialchars($iStatus) ?><?= $iTime !== '' ? ' (' . htmlspecialchars($iTime) . ')' : '' ?></span>
                         <?php if (!empty($incItem['affected_services'])): ?>
                           <span><i class="fa-solid fa-layer-group me-1"></i><?= htmlspecialchars((string) $incItem['affected_services']) ?></span>
                         <?php endif; ?>

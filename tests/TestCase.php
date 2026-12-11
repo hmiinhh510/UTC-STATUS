@@ -197,6 +197,7 @@ abstract class TestCase {
         $bootstrapCode = <<<PHP
 <?php
 chdir({$rootExport});
+putenv('UTH_MAIL_DISABLE_SMTP=1');
 error_reporting(E_ALL & ~E_NOTICE & ~E_WARNING);
 \$_SERVER['REQUEST_METHOD'] = {$methodExport};
 \$_GET  = {$getExport};

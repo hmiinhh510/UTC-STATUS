@@ -262,4 +262,123 @@ class StudentOtpAuthTest extends TestCase {
             $this->pdo->prepare('DELETE FROM users WHERE id = :id')->execute([':id' => $adminId]);
         }
     }
+
+    public function testForgotPasswordRequiresOtpAndResetsPassword(): void {
+        $suffix      = bin2hex(random_bytes(5));
+        $studentUser = 'sv_forgot_' . $suffix;
+        $studentMail = "sv.forgot.{$suffix}@gmail.com";
+        $oldPassword = 'OldStudent@123';
+        $newPassword = 'NewStudent@456';
+        $csrf        = bin2hex(random_bytes(32));
+
+        $this->pdo->prepare(
+            'INSERT INTO users (username, full_name, email, password, role, status, created_at)
+             VALUES (:u, :fn, :e, :p, "student", "active", NOW())'
+        )->execute([
+            ':u'  => $studentUser,
+            ':fn' => 'Sinh Viên Quên MK',
+            ':e'  => $studentMail,
+            ':p'  => password_hash($oldPassword, PASSWORD_DEFAULT),
+        ]);
+        $studentId = (int) $this->pdo->lastInsertId();
+
+        try {
+            // Bước 1: Yêu cầu đặt lại mật khẩu -> sinh thử thách OTP password_reset
+            $this->callEndpoint(
+                'admin/login.php',
+                [],
+                [
+                    'csrf_token' => $csrf,
+                    'action'     => 'forgot_request',
+                    'username'   => $studentUser,
+                    'email'      => $studentMail,
+                ],
+                ['csrf_token' => $csrf],
+                'POST'
+            );
+
+            $otpStmt = $this->pdo->prepare(
+                'SELECT id, user_id, consumed_at FROM auth_otps WHERE purpose = :p AND email = :e ORDER BY id DESC LIMIT 1'
+            );
+            $otpStmt->execute([':p' => 'password_reset', ':e' => $studentMail]);
+            $challengeRow = $otpStmt->fetch();
+            $this->assertTrue(is_array($challengeRow), 'Phải sinh bản ghi OTP đặt lại mật khẩu.');
+            $this->assertSame($studentId, (int) $challengeRow['user_id']);
+            $this->assertNull($challengeRow['consumed_at']);
+
+            $challengeId = (int) $challengeRow['id'];
+            $knownOtp    = '135790';
+            $this->pdo->prepare('UPDATE auth_otps SET otp_hash = :h WHERE id = :id')
+                ->execute([':h' => hashAuthOtp($knownOtp, 'password_reset', $studentMail), ':id' => $challengeId]);
+
+            $pendingForgot = [
+                'challenge_id' => $challengeId,
+                'user_id'      => $studentId,
+                'username'     => $studentUser,
+                'full_name'    => 'Sinh Viên Quên MK',
+                'email'        => $studentMail,
+                'transport'    => 'log',
+            ];
+
+            // Nhập sai OTP -> không đổi mật khẩu, tăng attempts
+            $this->callEndpoint(
+                'admin/login.php',
+                ['tab' => 'forgot', 'step' => '2'],
+                [
+                    'csrf_token'           => $csrf,
+                    'action'               => 'forgot_reset',
+                    'otp_code'             => '000000',
+                    'new_password'         => $newPassword,
+                    'new_password_confirm' => $newPassword,
+                ],
+                [
+                    'csrf_token'                 => $csrf,
+                    'pending_password_reset_otp' => $pendingForgot,
+                ],
+                'POST'
+            );
+
+            $pwdCheckBefore = $this->pdo->prepare('SELECT password FROM users WHERE id = :id LIMIT 1');
+            $pwdCheckBefore->execute([':id' => $studentId]);
+            $this->assertTrue(password_verify($oldPassword, (string) $pwdCheckBefore->fetchColumn()));
+
+            // Bước 2: Nhập đúng OTP -> đặt lại mật khẩu mới & tiêu thụ challenge
+            $this->callEndpoint(
+                'admin/login.php',
+                ['tab' => 'forgot', 'step' => '2'],
+                [
+                    'csrf_token'           => $csrf,
+                    'action'               => 'forgot_reset',
+                    'otp_code'             => $knownOtp,
+                    'new_password'         => $newPassword,
+                    'new_password_confirm' => $newPassword,
+                ],
+                [
+                    'csrf_token'                 => $csrf,
+                    'pending_password_reset_otp' => $pendingForgot,
+                ],
+                'POST'
+            );
+
+            $pwdCheckAfter = $this->pdo->prepare('SELECT password FROM users WHERE id = :id LIMIT 1');
+            $pwdCheckAfter->execute([':id' => $studentId]);
+            $this->assertTrue(
+                password_verify($newPassword, (string) $pwdCheckAfter->fetchColumn()),
+                'Mật khẩu phải được cập nhật thành mật khẩu mới sau khi xác thực OTP.'
+            );
+
+            $consumedStmt = $this->pdo->prepare('SELECT consumed_at FROM auth_otps WHERE id = :id LIMIT 1');
+            $consumedStmt->execute([':id' => $challengeId]);
+            $this->assertNotNull($consumedStmt->fetchColumn());
+        } finally {
+            $this->pdo->prepare('DELETE FROM auth_otps WHERE email = :e')->execute([':e' => $studentMail]);
+            $this->pdo->prepare('DELETE FROM activity_logs WHERE username = :u')->execute([':u' => $studentUser]);
+            $this->pdo->prepare('DELETE FROM login_attempts WHERE identifier_hash IN (:h1, :h2)')
+                ->execute([
+                    ':h1' => loginRateLimitHash($studentUser),
+                    ':h2' => loginRateLimitHash($studentMail),
+                ]);
+            $this->pdo->prepare('DELETE FROM users WHERE id = :id')->execute([':id' => $studentId]);
+        }
+    }
 }

@@ -130,4 +130,36 @@ class AuthOtpTest extends TestCase {
         $this->assertTrue(str_contains($regMail['subject'], 'đăng ký'));
         $this->assertTrue(str_contains($regMail['html'], '582910'));
     }
+
+    public function testPasswordResetOtpChallengeAndEmailTemplate(): void {
+        $email = 'otp-reset-' . bin2hex(random_bytes(5)) . '@gmail.com';
+        $challenge = createAuthOtpChallenge(
+            $this->pdo,
+            'password_reset',
+            $email,
+            null,
+            ['username' => 'svreset01'],
+            '127.0.0.1'
+        );
+
+        $this->assertGreaterThanOrEqual(1, $challenge['id']);
+        $this->assertSame('password_reset', $challenge['purpose']);
+        $this->assertSame(1, preg_match('/^\d{6}$/', $challenge['otp']));
+
+        $mail = sendStudentOtpEmail(
+            $email,
+            'Sinh Viên Reset',
+            $challenge['otp'],
+            'password_reset',
+            5,
+            ['dry_run' => true]
+        );
+        $this->assertTrue($mail['ok']);
+        $this->assertTrue(str_contains($mail['subject'], 'đặt lại mật khẩu'));
+        $this->assertTrue(str_contains($mail['html'], $challenge['otp']));
+
+        $verify = verifyAuthOtpChallenge($this->pdo, $challenge['id'], 'password_reset', $email, $challenge['otp']);
+        $this->assertTrue($verify['ok']);
+        $this->assertSame('svreset01', $verify['payload']['username'] ?? null);
+    }
 }

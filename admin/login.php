@@ -17,7 +17,7 @@
 declare(strict_types=1);
 session_start();
 header('Content-Type: text/html; charset=UTF-8');
-unset($_SESSION['last_reset_otp'], $_SESSION['reset_username'], $_SESSION['reset_email']);
+unset($_SESSION['last_reset_otp'], $_SESSION['reset_username'], $_SESSION['reset_email'], $_SESSION['pending_student_login_otp']);
 
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../config/login_rate_limit.php';
@@ -254,64 +254,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
 
                 clearFailedLoginAttempts($pdo, $account, $clientIp);
-
-                // Sinh viên phải xác thực OTP qua email (Admin đăng nhập trực tiếp)
-                if (($user['role'] ?? '') === 'student') {
-                    $studentEmail = trim((string) ($user['email'] ?? ''));
-                    if (!filter_var($studentEmail, FILTER_VALIDATE_EMAIL)) {
-                        setFlash('danger', 'Tài khoản Sinh viên chưa có địa chỉ Email hợp lệ để nhận OTP. Vui lòng liên hệ Quản trị viên.');
-                        header('Location: login.php?tab=login');
-                        exit;
-                    }
-
-                    $displayName = !empty($user['full_name']) ? (string) $user['full_name'] : (string) $user['username'];
-                    $challenge   = createAuthOtpChallenge(
-                        $pdo,
-                        'student_login',
-                        $studentEmail,
-                        (int) $user['id'],
-                        ['remember' => $remember],
-                        $clientIp
-                    );
-                    $mailRes = sendStudentOtpEmail(
-                        $studentEmail,
-                        $displayName,
-                        $challenge['otp'],
-                        'student_login',
-                        (int) ceil(AUTH_OTP_TTL_SECONDS / 60)
-                    );
-
-                    if (!$mailRes['ok']) {
-                        invalidateAuthOtpChallenge($pdo, $challenge['id']);
-                        setFlash('danger', 'Không thể gửi mã OTP tới email lúc này: ' . ($mailRes['error'] ?: 'Lỗi cấu hình SMTP.'));
-                        header('Location: login.php?tab=login');
-                        exit;
-                    }
-
-                    $_SESSION['pending_student_login_otp'] = [
-                        'challenge_id' => $challenge['id'],
-                        'user_id'      => (int) $user['id'],
-                        'username'     => (string) $user['username'],
-                        'full_name'    => $displayName,
-                        'email'        => $challenge['email'],
-                        'remember'     => $remember,
-                        'transport'    => $mailRes['transport'],
-                    ];
-
-                    $maskedEmail = maskEmailAddress($challenge['email']);
-                    logAuthAction(
-                        $pdo,
-                        (int) $user['id'],
-                        (string) $user['username'],
-                        'login_otp_sent',
-                        "Đã gửi mã OTP đăng nhập tới {$maskedEmail} qua {$mailRes['transport']}"
-                    );
-
-                    setFlash('info', buildOtpSentFlashMessage($mailRes['transport'], $maskedEmail, 'đăng nhập'));
-                    header('Location: login.php?tab=login&otp=1');
-                    exit;
-                }
-
                 completeAuthenticatedSessionLogin($pdo, $user, $remember);
             } else {
                 // Anti-brute force delay
@@ -347,146 +289,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             header('Location: login.php?tab=login');
             exit;
         }
-    }
-
-    // ==========================================================
-    // ACTION: VERIFY LOGIN OTP (Sinh viên bước 2)
-    // ==========================================================
-    if ($action === 'verify_login_otp') {
-        $pending = $_SESSION['pending_student_login_otp'] ?? null;
-        if (!is_array($pending) || empty($pending['challenge_id']) || empty($pending['email'])) {
-            unset($_SESSION['pending_student_login_otp']);
-            setFlash('danger', 'Phiên xác thực OTP đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
-            header('Location: login.php?tab=login');
-            exit;
-        }
-
-        $otpCode = trim($_POST['otp_code'] ?? '');
-        try {
-            $verifyRes = verifyAuthOtpChallenge(
-                $pdo,
-                (int) $pending['challenge_id'],
-                'student_login',
-                (string) $pending['email'],
-                $otpCode
-            );
-
-            if (!$verifyRes['ok']) {
-                logAuthAction(
-                    $pdo,
-                    isset($pending['user_id']) ? (int) $pending['user_id'] : null,
-                    (string) ($pending['username'] ?? 'unknown'),
-                    'login_otp_failed',
-                    (string) ($verifyRes['error'] ?? 'Xác thực OTP đăng nhập thất bại')
-                );
-                setFlash('danger', (string) $verifyRes['error']);
-                header('Location: login.php?tab=login&otp=1');
-                exit;
-            }
-
-            $uStmt = $pdo->prepare('SELECT id, username, full_name, email, role, status FROM users WHERE id = :id LIMIT 1');
-            $uStmt->execute([':id' => (int) $pending['user_id']]);
-            $user = $uStmt->fetch();
-
-            if (!$user || ($user['status'] ?? 'active') !== 'active') {
-                unset($_SESSION['pending_student_login_otp']);
-                setFlash('danger', 'Tài khoản không tồn tại hoặc đang bị khóa bởi Quản trị viên.');
-                header('Location: login.php?tab=login');
-                exit;
-            }
-
-            $rememberFlag = !empty($pending['remember']);
-            unset($_SESSION['pending_student_login_otp']);
-            completeAuthenticatedSessionLogin(
-                $pdo,
-                $user,
-                $rememberFlag,
-                'Đăng nhập thành công sau khi xác thực OTP email (SINH VIÊN)'
-            );
-        } catch (Throwable $e) {
-            error_log('[Verify Login OTP Error] ' . $e->getMessage());
-            setFlash('danger', 'Lỗi hệ thống khi xác thực OTP đăng nhập. Vui lòng thử lại.');
-            header('Location: login.php?tab=login&otp=1');
-            exit;
-        }
-    }
-
-    if ($action === 'resend_login_otp') {
-        $pending = $_SESSION['pending_student_login_otp'] ?? null;
-        if (!is_array($pending) || empty($pending['email']) || empty($pending['user_id'])) {
-            unset($_SESSION['pending_student_login_otp']);
-            setFlash('danger', 'Không tìm thấy phiên đăng nhập đang chờ OTP. Vui lòng đăng nhập lại.');
-            header('Location: login.php?tab=login');
-            exit;
-        }
-
-        try {
-            $cooldown = getOtpResendCooldownRemaining($pdo, 'student_login', (string) $pending['email']);
-            if ($cooldown > 0) {
-                setFlash('danger', "Vui lòng đợi {$cooldown} giây trước khi yêu cầu gửi lại mã OTP.");
-                header('Location: login.php?tab=login&otp=1');
-                exit;
-            }
-
-            $clientIp  = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
-            $challenge = createAuthOtpChallenge(
-                $pdo,
-                'student_login',
-                (string) $pending['email'],
-                (int) $pending['user_id'],
-                ['remember' => !empty($pending['remember'])],
-                $clientIp
-            );
-            $mailRes = sendStudentOtpEmail(
-                (string) $pending['email'],
-                (string) ($pending['full_name'] ?? $pending['username'] ?? ''),
-                $challenge['otp'],
-                'student_login',
-                (int) ceil(AUTH_OTP_TTL_SECONDS / 60)
-            );
-
-            if (!$mailRes['ok']) {
-                invalidateAuthOtpChallenge($pdo, $challenge['id']);
-                setFlash('danger', 'Không thể gửi lại mã OTP: ' . ($mailRes['error'] ?: 'Lỗi SMTP.'));
-                header('Location: login.php?tab=login&otp=1');
-                exit;
-            }
-
-            $_SESSION['pending_student_login_otp']['challenge_id'] = $challenge['id'];
-            $_SESSION['pending_student_login_otp']['transport']    = $mailRes['transport'];
-
-            $maskedEmail = maskEmailAddress($challenge['email']);
-            logAuthAction(
-                $pdo,
-                (int) $pending['user_id'],
-                (string) ($pending['username'] ?? ''),
-                'login_otp_resent',
-                "Đã gửi lại mã OTP đăng nhập tới {$maskedEmail} qua {$mailRes['transport']}"
-            );
-
-            setFlash('info', buildOtpSentFlashMessage($mailRes['transport'], $maskedEmail, 'đăng nhập'));
-            header('Location: login.php?tab=login&otp=1');
-            exit;
-        } catch (Throwable $e) {
-            error_log('[Resend Login OTP Error] ' . $e->getMessage());
-            setFlash('danger', 'Lỗi hệ thống khi gửi lại mã OTP.');
-            header('Location: login.php?tab=login&otp=1');
-            exit;
-        }
-    }
-
-    if ($action === 'cancel_login_otp') {
-        $pending = $_SESSION['pending_student_login_otp'] ?? null;
-        if (is_array($pending) && !empty($pending['challenge_id'])) {
-            try {
-                invalidateAuthOtpChallenge($pdo, (int) $pending['challenge_id']);
-            } catch (Throwable $e) {
-                error_log('[Cancel Login OTP Error] ' . $e->getMessage());
-            }
-        }
-        unset($_SESSION['pending_student_login_otp']);
-        header('Location: login.php?tab=login');
-        exit;
     }
 
     // ACTION: REGISTER (Mặc định Role: 'student')
@@ -1059,7 +861,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $flash = $_SESSION['flash'] ?? null;
 unset($_SESSION['flash']);
-$pendingLoginOtp    = is_array($_SESSION['pending_student_login_otp'] ?? null) ? $_SESSION['pending_student_login_otp'] : null;
 $pendingRegisterOtp = is_array($_SESSION['pending_student_register_otp'] ?? null) ? $_SESSION['pending_student_register_otp'] : null;
 $pendingForgotOtp   = is_array($_SESSION['pending_password_reset_otp'] ?? null) ? $_SESSION['pending_password_reset_otp'] : null;
 
@@ -1490,64 +1291,6 @@ $pendingForgotOtp   = is_array($_SESSION['pending_password_reset_otp'] ?? null) 
       <!-- TAB 1: ĐĂNG NHẬP (LOGIN)                                  -->
       <!-- ======================================================== -->
       <div class="tab-pane <?= $activeTab === 'login' ? 'active' : '' ?>" id="pane-login">
-        <?php if (!empty($pendingLoginOtp)): ?>
-          <div class="p-3 mb-3 rounded-3 border bg-light-subtle">
-            <div class="d-flex align-items-center gap-2 mb-1 fw-700 text-dark">
-              <i class="fa-solid fa-envelope-circle-check" style="color: var(--auth-brand);"></i>
-              <span>Xác thực OTP Đăng nhập Sinh viên</span>
-            </div>
-            <div class="small text-muted">
-              Tài khoản: <strong><?= htmlspecialchars((string) ($pendingLoginOtp['username'] ?? '')) ?></strong> &bull;
-              Email nhận mã: <strong><?= htmlspecialchars(maskEmailAddress((string) ($pendingLoginOtp['email'] ?? ''))) ?></strong>
-            </div>
-          </div>
-
-          <form method="POST" action="login.php?tab=login&otp=1" novalidate id="verifyLoginOtpForm">
-            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>" />
-            <input type="hidden" name="action" value="verify_login_otp" />
-
-            <div class="mb-3">
-              <label for="login_otp_code" class="form-label">Mã OTP 6 chữ số</label>
-              <div class="input-group">
-                <input
-                  type="text"
-                  class="form-control otp-input"
-                  id="login_otp_code"
-                  name="otp_code"
-                  inputmode="numeric"
-                  pattern="\d{6}"
-                  maxlength="6"
-                  placeholder="000000"
-                  required
-                  autofocus
-                />
-              </div>
-              <div class="form-text small text-muted mt-1">Mã có hiệu lực trong 5 phút và tối đa 5 lần nhập sai.</div>
-            </div>
-
-            <button type="submit" class="btn-auth-submit mb-2">
-              <i class="fa-solid fa-shield-check"></i>
-              <span>Xác nhận OTP &amp; Đăng nhập</span>
-            </button>
-          </form>
-
-          <div class="d-flex justify-content-between align-items-center mt-2 gap-2">
-            <form method="POST" action="login.php?tab=login&otp=1" class="m-0">
-              <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>" />
-              <input type="hidden" name="action" value="resend_login_otp" />
-              <button type="submit" class="btn btn-sm btn-outline-secondary">
-                <i class="fa-solid fa-paper-plane me-1"></i>Gửi lại mã OTP
-              </button>
-            </form>
-            <form method="POST" action="login.php?tab=login" class="m-0">
-              <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>" />
-              <input type="hidden" name="action" value="cancel_login_otp" />
-              <button type="submit" class="btn btn-sm btn-link text-decoration-none text-muted">
-                <i class="fa-solid fa-arrow-left me-1"></i>Quay lại đăng nhập
-              </button>
-            </form>
-          </div>
-        <?php else: ?>
         <form method="POST" action="login.php" novalidate>
           <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>" />
           <input type="hidden" name="action" value="login" />
@@ -1637,7 +1380,6 @@ $pendingForgotOtp   = is_array($_SESSION['pending_password_reset_otp'] ?? null) 
             </div>
           </div>
         </div>
-        <?php endif; ?>
       </div>
 
       <!-- ======================================================== -->

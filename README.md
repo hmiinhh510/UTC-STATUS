@@ -95,7 +95,7 @@ UTH-STATUS/
 - Khôi phục mật khẩu gửi OTP bằng PHP `mail()`; cần cấu hình mail transport trong PHP/XAMPP và đặt `UTH_STATUS_MAIL_FROM` thành địa chỉ gửi hợp lệ. OTP chỉ được lưu dạng băm, không hiển thị trên trang.
 
 ### Cấu hình Gmail SMTP gửi OTP cho Sinh viên
-- Khi **Sinh viên** đăng ký mới hoặc đăng nhập tại `admin/login.php` / `admin/register.php`, hệ thống yêu cầu xác thực mã OTP 6 chữ số (hiệu lực 5 phút, tối đa 5 lần nhập sai, chờ 60 giây giữa các lần gửi lại). Tài khoản `admin` vẫn đăng nhập trực tiếp.
+- Khi **Đăng ký tài khoản Sinh viên** (`admin/register.php`) hoặc **Quên mật khẩu / Cấp lại mật khẩu** (`admin/forgot_password.php`), hệ thống yêu cầu xác thực mã OTP 6 chữ số qua email (hiệu lực 5 phút, tối đa 5 lần nhập sai, chờ 60 giây giữa các lần gửi lại). Khi **Đăng nhập** (`admin/login.php`), cả Sinh viên và Admin đều đăng nhập trực tiếp bằng tên đăng nhập/email và mật khẩu.
 - Nếu nâng cấp từ CSDL cũ, chạy migration tạo bảng `auth_otps`:
   ```powershell
   Get-Content database\auth_otp_migration.sql | & "C:\xampp\mysql\bin\mysql.exe" -u root status_page_db

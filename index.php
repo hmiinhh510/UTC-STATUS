@@ -241,6 +241,7 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
           <span id="sidebarBadge-realtime-monitoring" class="uth-nav-dot"></span>
         </button>
 
+        <?php if ($adminRole === 'admin'): ?>
         <button type="button" class="uth-nav-item" data-feature-id="uptime-history"
           onclick="handleSidebarFeature('uptime-history', this)">
           <span class="uth-nav-item-left">
@@ -252,6 +253,7 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
           </span>
           <span id="sidebarBadge-uptime-history" class="uth-nav-badge is-emerald"><?= $avgUptime ?>%</span>
         </button>
+        <?php endif; ?>
 
         <button type="button" class="uth-nav-item" data-feature-id="scheduled-maintenance"
           onclick="handleSidebarFeature('scheduled-maintenance', this)">
@@ -291,6 +293,7 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
           </span>
         </button>
 
+        <?php if ($adminRole === 'admin'): ?>
         <button type="button" class="uth-nav-item" data-feature-id="admin-commander"
           onclick="handleSidebarFeature('admin-commander', this)">
           <span class="uth-nav-item-left">
@@ -301,26 +304,22 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
           </span>
           <span id="sidebarBadge-admin-commander" class="uth-nav-badge <?= $effectiveActiveIncidentsCount > 0 ? 'is-danger' : 'd-none' ?>"><?= $effectiveActiveIncidentsCount ?></span>
         </button>
+        <?php endif; ?>
       </nav>
 
       <!-- Shortcuts: Khu vực Quản trị -->
+      <?php if ($adminRole === 'admin'): ?>
       <div class="uth-sidebar-links">
-        <?php if ($adminRole === 'admin'): ?>
-          <a href="admin/index.php" class="uth-sidebar-link-mini">
-            <i class="fa-solid fa-gauge-high text-success"></i>
-            <span>Khu vực Quản trị</span>
-          </a>
-          <a href="admin/links.php" class="uth-sidebar-link-mini">
-            <i class="fa-solid fa-list-check text-info"></i>
-            <span>Sơ đồ Địa chỉ Web</span>
-          </a>
-        <?php else: ?>
-          <a href="admin/login.php" class="uth-sidebar-link-mini">
-            <i class="fa-solid fa-shield-halved"></i>
-            <span>Khu vực Quản trị</span>
-          </a>
-        <?php endif; ?>
+        <a href="admin/index.php" class="uth-sidebar-link-mini">
+          <i class="fa-solid fa-gauge-high text-success"></i>
+          <span>Khu vực Quản trị</span>
+        </a>
+        <a href="admin/links.php" class="uth-sidebar-link-mini">
+          <i class="fa-solid fa-list-check text-info"></i>
+          <span>Sơ đồ Địa chỉ Web</span>
+        </a>
       </div>
+      <?php endif; ?>
 
       <!-- Footer Sidebar: User Info & Logout -->
       <div class="uth-sidebar-footer">
@@ -666,11 +665,13 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
         <div>
           <strong>UTH STATUS</strong> &bull; Trung tâm CNTT – Trường Đại học Giao thông Vận tải (UTH)
         </div>
+        <?php if ($adminRole === 'admin'): ?>
         <div class="d-flex align-items-center gap-3">
-          <a href="<?= ($adminRole === 'admin') ? 'admin/index.php' : 'admin/login.php' ?>">
+          <a href="admin/index.php">
             <i class="fa-solid fa-shield-halved me-1"></i>Khu vực Quản trị
           </a>
         </div>
+        <?php endif; ?>
       </footer>
 
     </div>

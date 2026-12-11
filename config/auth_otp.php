@@ -5,6 +5,7 @@
  * Dùng chung cho luồng:
  *   - `student_login`: Xác thực bước 2 sau khi Sinh viên nhập đúng mật khẩu.
  *   - `student_register`: Xác thực email trước khi tạo mới tài khoản Sinh viên.
+ *   - `password_reset`: Xác thực email để đặt lại mật khẩu khi quên mật khẩu.
  */
 
 declare(strict_types=1);
@@ -13,7 +14,7 @@ const AUTH_OTP_TTL_SECONDS             = 300; // 5 phút
 const AUTH_OTP_MAX_ATTEMPTS            = 5;   // Tối đa 5 lần nhập sai
 const AUTH_OTP_RESEND_COOLDOWN_SECONDS = 60;  // Chờ 60 giây trước khi gửi lại
 
-const AUTH_OTP_VALID_PURPOSES = ['student_login', 'student_register'];
+const AUTH_OTP_VALID_PURPOSES = ['student_login', 'student_register', 'password_reset'];
 
 /**
  * Sinh mã OTP ngẫu nhiên gồm 6 chữ số (000000 - 999999).

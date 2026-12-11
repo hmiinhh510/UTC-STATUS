@@ -306,11 +306,23 @@ function sendStudentOtpEmail(
     int $ttlMinutes = 5,
     array $options = []
 ): array {
-    $isRegister = ($purpose === 'student_register');
-    $actionLabel = $isRegister ? 'Đăng ký tài khoản Sinh viên' : 'Đăng nhập tài khoản Sinh viên';
-    $subject = $isRegister
-        ? '[UTH STATUS] Mã OTP xác thực đăng ký tài khoản'
-        : '[UTH STATUS] Mã OTP xác thực đăng nhập';
+    $purposeMeta = [
+        'student_register' => [
+            'action_label' => 'Đăng ký tài khoản Sinh viên',
+            'subject'      => '[UTH STATUS] Mã OTP xác thực đăng ký tài khoản',
+        ],
+        'password_reset'   => [
+            'action_label' => 'Đặt lại mật khẩu tài khoản',
+            'subject'      => '[UTH STATUS] Mã OTP đặt lại mật khẩu',
+        ],
+        'student_login'    => [
+            'action_label' => 'Đăng nhập tài khoản Sinh viên',
+            'subject'      => '[UTH STATUS] Mã OTP xác thực đăng nhập',
+        ],
+    ];
+    $meta        = $purposeMeta[$purpose] ?? $purposeMeta['student_login'];
+    $actionLabel = $meta['action_label'];
+    $subject     = $meta['subject'];
 
     $safeName = htmlspecialchars($toName !== '' ? $toName : 'Sinh viên UTH', ENT_QUOTES, 'UTF-8');
     $safeOtp  = htmlspecialchars($otpCode, ENT_QUOTES, 'UTF-8');
@@ -368,8 +380,9 @@ HTML;
         ];
     }
 
-    $smtpConfig = loadSmtpMailConfig(is_array($options['smtp_config'] ?? null) ? $options['smtp_config'] : null);
-    if (isSmtpConfigured($smtpConfig)) {
+    $disableSmtp = (getenv('UTH_MAIL_DISABLE_SMTP') === '1');
+    $smtpConfig  = loadSmtpMailConfig(is_array($options['smtp_config'] ?? null) ? $options['smtp_config'] : null);
+    if (!$disableSmtp && isSmtpConfigured($smtpConfig)) {
         $smtpResult = sendEmailViaSmtp($toEmail, $displayName, $subject, $htmlBody, $textBody, $smtpConfig);
         return [
             'ok'        => $smtpResult['ok'],

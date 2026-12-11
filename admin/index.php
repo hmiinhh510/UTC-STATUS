@@ -1660,360 +1660,355 @@ $aiSettings = loadAiSettings();
   <!-- AI Chatbot Stylesheet -->
   <link rel="stylesheet" href="../assets/css/ai_chat.css?v=1.0" />
   <!-- Admin Dashboard Stylesheet -->
-  <link rel="stylesheet" href="../assets/css/admin.css?v=1.0" />
+  <link rel="stylesheet" href="../assets/css/admin.css?v=2.0" />
 </head>
 <body class="admin-dashboard">
 
-  <!-- ══════════════════════════════════════════════════════════
-     TOP ADMIN NAVBAR
-  ══════════════════════════════════════════════════════════════ -->
-  <header class="admin-nav-bar sticky-top py-2 px-3 px-lg-4">
-    <div class="d-flex align-items-center justify-content-between">
-      <div class="d-flex align-items-center gap-3">
-        <a href="index.php" class="text-decoration-none d-flex align-items-center gap-2">
-          <span class="fs-4 text-danger fw-800">UTH <span style="color:var(--teal-primary)">STATUS</span></span>
-          <span class="text-muted small fw-600">| Control Panel</span>
+  <div class="admin-sidebar-backdrop" onclick="toggleAdminSidebar(true)"></div>
+
+  <div class="admin-shell">
+    <!-- ══════════════════════════════════════════════════════════
+       LEFT SIDEBAR NAVIGATION
+    ══════════════════════════════════════════════════════════════ -->
+    <aside class="admin-sidebar" id="adminSidebar" aria-label="Điều hướng Quản trị">
+      <div class="admin-sidebar-brand">
+        <a href="index.php" class="text-decoration-none">
+          <div class="admin-brand-title">UTH <span>STATUS</span></div>
+          <div class="admin-brand-sub">Quản trị hệ thống CNTT</div>
         </a>
-        <a href="../index.php" class="btn btn-sm btn-outline-success d-none d-md-inline-flex align-items-center gap-1" title="Chuyển sang xem Trang Lịch Dịch Vụ bên ngoài">
-          <i class="fa-solid fa-calendar-days me-1"></i>Xem Trang Lịch Dịch Vụ
-        </a>
-        <a href="links.php" class="btn btn-sm btn-outline-primary d-none d-md-inline-flex align-items-center gap-1" title="Xem danh mục tất cả địa chỉ Web & Admin">
-          <i class="fa-solid fa-list-check"></i>Địa chỉ Web &amp; Admin
-        </a>
+        <button type="button" class="btn-admin-ghost btn-admin-icon d-lg-none" onclick="toggleAdminSidebar(true)" aria-label="Đóng menu">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
       </div>
 
-      <div class="d-flex align-items-center gap-2 gap-sm-3">
-        <!-- Nút chạy Health Check tự động -->
-        <form method="POST" action="index.php" class="d-inline">
-          <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>" />
-          <input type="hidden" name="action" value="run_health_check" />
-          <button type="submit" class="btn btn-sm btn-outline-success d-none d-sm-inline-flex align-items-center gap-1" title="Kiểm tra kết nối và độ trễ các dịch vụ tự động">
-            <i class="fa-solid fa-heart-pulse"></i>Health Check
-          </button>
-        </form>
-
-        <!-- Nút gạt chuyển đổi giao diện Sáng / Tối (Toggle Switch Slider) -->
-        <div class="utc-theme-slider-container" title="Gạt để chuyển đổi Sáng / Tối">
-          <input type="checkbox" id="adminThemeSwitchCheckbox" class="utc-theme-switch-checkbox" aria-label="Chuyển đổi giao diện Sáng / Tối" onchange="toggleUtcTheme(this.checked ? 'dark' : 'light')">
-          <label for="adminThemeSwitchCheckbox" class="utc-theme-switch-track">
-            <span class="switch-side switch-side-light" title="Chế độ Sáng"><i class="fa-solid fa-sun"></i></span>
-            <span class="switch-side switch-side-dark" title="Chế độ Tối"><i class="fa-solid fa-moon"></i></span>
-            <span class="utc-theme-switch-knob">
-              <i class="fa-solid fa-sun knob-icon-sun"></i>
-              <i class="fa-solid fa-moon knob-icon-moon"></i>
-            </span>
-          </label>
-        </div>
-
-        <div class="text-end d-none d-sm-block">
-          <div class="fw-700 fs-6"><?= htmlspecialchars($adminName) ?></div>
-          <div>
-            <?php if ($adminRole === 'admin'): ?>
-              <span class="badge-role-admin">ADMINISTRATOR</span>
-            <?php else: ?>
-              <span class="badge bg-info-subtle text-info-emphasis fw-700 px-2 py-1 rounded border border-info-subtle" style="font-size:0.75rem">
-                <i class="fa-solid fa-graduation-cap me-1"></i>SINH VIÊN (Chế độ xem)
+      <div class="admin-sidebar-scroll">
+        <div class="admin-sidebar-section">Vận hành</div>
+        <ul class="nav flex-column admin-sidebar-nav" id="adminTabs" role="tablist">
+          <li class="nav-item">
+            <button class="nav-link active" data-bs-toggle="pill" data-bs-target="#tab-services" type="button">
+              <span class="d-flex align-items-center gap-2">
+                <i class="fa-solid fa-server"></i>
+                <span class="admin-nav-label">Quản lý Dịch vụ</span>
               </span>
-            <?php endif; ?>
-          </div>
-        </div>
+            </button>
+          </li>
+          <li class="nav-item">
+            <button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-incidents" type="button" title="Sự cố chính thức công bố trên trang trạng thái toàn trường">
+              <span class="d-flex align-items-center gap-2">
+                <i class="fa-solid fa-triangle-exclamation"></i>
+                <span class="admin-nav-label">Sự cố Công bố</span>
+              </span>
+              <?php if ($activeIncidentsCount > 0): ?>
+                <span class="admin-nav-count is-alert"><?= $activeIncidentsCount ?></span>
+              <?php endif; ?>
+            </button>
+          </li>
+          <li class="nav-item">
+            <button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-maintenances" type="button">
+              <span class="d-flex align-items-center gap-2">
+                <i class="fa-solid fa-screwdriver-wrench"></i>
+                <span class="admin-nav-label">Lịch Bảo trì</span>
+              </span>
+              <?php if ($effectiveMaintenanceCount > 0): ?>
+                <span class="admin-nav-count is-warn"><?= $effectiveMaintenanceCount ?></span>
+              <?php endif; ?>
+            </button>
+          </li>
+          <li class="nav-item">
+            <button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-fifo-incidents" type="button" title="Báo cáo lỗi do sinh viên/giảng viên gửi lên chờ IT duyệt">
+              <span class="d-flex align-items-center gap-2">
+                <i class="fa-solid fa-list-ol"></i>
+                <span class="admin-nav-label">Báo cáo SV (FIFO)</span>
+              </span>
+              <?php if ($pendingFifoCount > 0): ?>
+                <span class="admin-nav-count is-alert" title="Có <?= $pendingFifoCount ?> sự cố đang chờ xử lý"><?= $pendingFifoCount ?></span>
+              <?php endif; ?>
+            </button>
+          </li>
 
-        <button type="button" class="btn btn-sm btn-outline-secondary d-none d-sm-inline-flex align-items-center gap-1" data-bs-toggle="modal" data-bs-target="#modalAdminProfile" title="Hồ sơ cá nhân &amp; Đổi mật khẩu">
-          <i class="fa-solid fa-user-gear"></i>Tài khoản
-        </button>
+          <li class="admin-sidebar-section">Hệ thống &amp; Báo cáo</li>
+          <li class="nav-item">
+            <button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-groups" type="button">
+              <span class="d-flex align-items-center gap-2">
+                <i class="fa-solid fa-layer-group"></i>
+                <span class="admin-nav-label">Nhóm Dịch vụ</span>
+              </span>
+            </button>
+          </li>
+          <li class="nav-item">
+            <button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-reports" type="button">
+              <span class="d-flex align-items-center gap-2">
+                <i class="fa-solid fa-chart-column"></i>
+                <span class="admin-nav-label">Báo cáo &amp; Uptime</span>
+              </span>
+            </button>
+          </li>
+          <li class="nav-item">
+            <button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-ai-assistant" type="button">
+              <span class="d-flex align-items-center gap-2">
+                <i class="fa-solid fa-robot"></i>
+                <span class="admin-nav-label">Trợ Lý Ảo AI</span>
+              </span>
+            </button>
+          </li>
 
-        <a href="logout.php" class="btn btn-sm btn-outline-danger" title="Đăng xuất">
-          <i class="fa-solid fa-right-from-bracket me-1"></i>Đăng xuất
+          <li class="admin-sidebar-section">Quản trị</li>
+          <li class="nav-item">
+            <button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-audit" type="button">
+              <span class="d-flex align-items-center gap-2">
+                <i class="fa-solid fa-clock-rotate-left"></i>
+                <span class="admin-nav-label">Nhật ký Hoạt động (Audit Log)</span>
+              </span>
+            </button>
+          </li>
+          <?php if ($adminRole === 'admin'): ?>
+            <li class="nav-item">
+              <button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-subscribers" type="button">
+                <span class="d-flex align-items-center gap-2">
+                  <i class="fa-solid fa-users-gear"></i>
+                  <span class="admin-nav-label">Tài Khoản &amp; Sinh Viên</span>
+                </span>
+                <?php if ($pendingResetCount > 0): ?>
+                  <span class="admin-nav-count is-alert" title="Có <?= $pendingResetCount ?> yêu cầu cấp lại mật khẩu"><?= $pendingResetCount ?></span>
+                <?php endif; ?>
+              </button>
+            </li>
+          <?php endif; ?>
+        </ul>
+      </div>
+
+      <div class="admin-sidebar-footer">
+        <a href="../index.php" class="admin-sidebar-link" title="Chuyển sang xem Trang Lịch Dịch Vụ bên ngoài">
+          <i class="fa-solid fa-arrow-up-right-from-square"></i>
+          <span>Xem Trang Lịch Dịch Vụ</span>
+        </a>
+        <a href="links.php" class="admin-sidebar-link" title="Xem danh mục tất cả địa chỉ Web &amp; Admin">
+          <i class="fa-solid fa-link"></i>
+          <span>Địa chỉ Web &amp; Admin</span>
         </a>
       </div>
-    </div>
-  </header>
+    </aside>
 
-  <!-- ══════════════════════════════════════════════════════════
-     MAIN CONTAINER
-  ══════════════════════════════════════════════════════════════ -->
-  <main class="container-fluid px-3 px-lg-4 pt-4" style="padding-bottom: 5.5rem;">
-
-    <!-- Flash message -->
-    <?php if ($flash): ?>
-      <div class="alert alert-<?= htmlspecialchars($flash['type']) ?> alert-dismissible fade show shadow-sm d-flex align-items-center justify-content-between mb-4" role="alert">
-        <div>
-          <i class="fa-solid <?= $flash['type'] === 'success' ? 'fa-circle-check text-success' : 'fa-triangle-exclamation text-danger' ?> me-2"></i>
-          <span><?= htmlspecialchars($flash['message']) ?></span>
-        </div>
-        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-      </div>
-    <?php endif; ?>
-
-    <!-- Thông báo phân quyền Sinh viên nếu áp dụng -->
-    <?php if ($adminRole === 'student'): ?>
-      <div class="alert alert-info py-2 px-3 small d-flex align-items-center gap-2 mb-4">
-        <i class="fa-solid fa-graduation-cap fs-5 text-teal me-1"></i>
-        <span>Chào mừng bạn đến với Cổng theo dõi dịch vụ UTH dành cho <strong>Sinh viên</strong>. Bạn đang xem ở chế độ tra cứu: theo dõi trạng thái các dịch vụ CNTT, lịch bảo trì sắp tới, tiến độ xử lý sự cố và báo cáo độ khả dụng (Uptime SLA).</span>
-      </div>
-    <?php endif; ?>
-
-    <!-- KPI Overview Cards (8 thẻ cân đối 2 hàng x 4 cột) -->
-    <div class="row g-3 mb-4">
-      <div class="col-6 col-md-3 col-xl-3">
-        <div class="kpi-stat-box" role="button" onclick="switchAdminTab('#tab-services')" title="Xem danh sách dịch vụ">
-          <div class="kpi-icon-box bg-primary-subtle text-primary"><i class="fa-solid fa-server"></i></div>
-          <div>
-            <div class="fs-4 fw-800"><?= $totalServices ?></div>
-            <div class="small text-muted text-uppercase">Tổng Dịch Vụ</div>
-          </div>
-        </div>
-      </div>
-      <div class="col-6 col-md-3 col-xl-3">
-        <div class="kpi-stat-box" role="button" onclick="switchAdminTab('#tab-services')" title="Xem các dịch vụ hoạt động tốt">
-          <div class="kpi-icon-box bg-success-subtle text-success"><i class="fa-solid fa-circle-check"></i></div>
-          <div>
-            <div class="fs-4 fw-800 text-success"><?= $operationalCount ?></div>
-            <div class="small text-muted text-uppercase">Hoạt Động Tốt</div>
-          </div>
-        </div>
-      </div>
-      <div class="col-6 col-md-3 col-xl-3">
-        <div class="kpi-stat-box" role="button" onclick="switchAdminTab('#tab-services')" title="Xem các dịch vụ sự cố / giảm sút">
-          <div class="kpi-icon-box bg-danger-subtle text-danger"><i class="fa-solid fa-triangle-exclamation"></i></div>
-          <div>
-            <div class="fs-4 fw-800 text-danger"><?= $outageCount ?></div>
-            <div class="small text-muted text-uppercase">Sự Cố / Giảm Sút</div>
-          </div>
-        </div>
-      </div>
-      <div class="col-6 col-md-3 col-xl-3">
-        <div class="kpi-stat-box" role="button" onclick="switchAdminTab('#tab-maintenances')" title="Xem lịch bảo trì">
-          <div class="kpi-icon-box bg-warning-subtle text-warning"><i class="fa-solid fa-screwdriver-wrench"></i></div>
-          <div>
-            <div class="fs-4 fw-800 text-warning"><?= $maintenanceCount ?></div>
-            <div class="small text-muted text-uppercase">Đang Bảo Trì</div>
-          </div>
-        </div>
-      </div>
-      <div class="col-6 col-md-3 col-xl-3">
-        <div class="kpi-stat-box" role="button" onclick="switchAdminTab('#tab-incidents')" title="Xem sự cố hệ thống">
-          <div class="kpi-icon-box bg-info-subtle text-info"><i class="fa-solid fa-fire"></i></div>
-          <div>
-            <div class="fs-4 fw-800 text-primary"><?= $activeIncidentsCount ?></div>
-            <div class="small text-muted text-uppercase">Sự Cố Xử Lý</div>
-          </div>
-        </div>
-      </div>
-      <div class="col-6 col-md-3 col-xl-3">
-        <div class="kpi-stat-box" role="button" onclick="switchAdminTab('#tab-fifo-incidents')" title="Xem hàng đợi sự cố FIFO">
-          <div class="kpi-icon-box bg-danger-subtle text-danger"><i class="fa-solid fa-list-ol"></i></div>
-          <div>
-            <div class="fs-4 fw-800 text-danger"><?= $pendingFifoCount ?></div>
-            <div class="small text-muted text-uppercase">Hàng Đợi FIFO</div>
-          </div>
-        </div>
-      </div>
-      <div class="col-6 col-md-3 col-xl-3">
-        <div class="kpi-stat-box" role="button" onclick="switchAdminTab('#tab-reports')" title="Xem báo cáo Uptime & SLA 90 ngày">
-          <div class="kpi-icon-box bg-success-subtle text-success"><i class="fa-solid fa-shield-halved"></i></div>
-          <div>
-            <div class="fs-4 fw-800" style="color:var(--teal-primary)"><?= $systemAvgUptime ?>%</div>
-            <div class="small text-muted text-uppercase">Uptime SLA 90D</div>
-          </div>
-        </div>
-      </div>
-      <div class="col-6 col-md-3 col-xl-3">
-        <div class="kpi-stat-box" <?= $adminRole === 'admin' ? 'role="button" onclick="switchAdminTab(\'#tab-subscribers\')" title="Quản lý tài khoản & sinh viên"' : '' ?>>
-          <div class="kpi-icon-box bg-secondary-subtle text-secondary"><i class="fa-solid fa-users"></i></div>
-          <div>
-            <div class="fs-4 fw-800"><?= $totalUsersCount ?></div>
-            <div class="small text-muted text-uppercase">Tài Khoản &amp; SV</div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Navigation Tabs -->
-    <ul class="nav admin-tab-nav nav-pills mb-4 flex-wrap gap-1" id="adminTabs" role="tablist">
-      <li class="nav-item">
-        <button class="nav-link active" data-bs-toggle="pill" data-bs-target="#tab-services">
-          <i class="fa-solid fa-server me-1"></i>Quản lý Dịch vụ
-        </button>
-      </li>
-      <li class="nav-item">
-        <button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-incidents" title="Sự cố chính thức công bố trên trang trạng thái toàn trường">
-          <i class="fa-solid fa-triangle-exclamation me-1"></i>Sự cố Công bố
-          <?php if ($activeIncidentsCount > 0): ?>
-            <span class="badge bg-danger rounded-pill ms-1"><?= $activeIncidentsCount ?></span>
-          <?php endif; ?>
-        </button>
-      </li>
-      <li class="nav-item">
-        <button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-maintenances">
-          <i class="fa-solid fa-screwdriver-wrench me-1"></i>Lịch Bảo trì
-          <?php if ($effectiveMaintenanceCount > 0): ?>
-            <span class="badge bg-warning text-dark rounded-pill ms-1"><?= $effectiveMaintenanceCount ?></span>
-          <?php endif; ?>
-        </button>
-      </li>
-      <li class="nav-item">
-        <button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-fifo-incidents" title="Báo cáo lỗi do sinh viên/giảng viên gửi lên chờ IT duyệt">
-          <i class="fa-solid fa-list-ol me-1"></i>Báo cáo SV (FIFO)
-          <?php if ($pendingFifoCount > 0): ?>
-            <span class="badge bg-danger rounded-pill ms-1" title="Có <?= $pendingFifoCount ?> sự cố đang chờ xử lý"><?= $pendingFifoCount ?></span>
-          <?php endif; ?>
-        </button>
-      </li>
-      <li class="nav-item">
-        <button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-ai-assistant">
-          <i class="fa-solid fa-robot me-1 text-warning"></i>Trợ Lý Ảo AI
-        </button>
-      </li>
-      <li class="nav-item">
-        <button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-groups">
-          <i class="fa-solid fa-layer-group me-1"></i>Nhóm Dịch vụ
-        </button>
-      </li>
-      <li class="nav-item">
-        <button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-reports">
-          <i class="fa-solid fa-chart-column me-1"></i>Báo cáo & Uptime
-        </button>
-      </li>
-      <li class="nav-item">
-        <button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-audit">
-          <i class="fa-solid fa-clock-rotate-left me-1"></i>Nhật ký Hoạt động (Audit Log)
-        </button>
-      </li>
-      <?php if ($adminRole === 'admin'): ?>
-        <li class="nav-item">
-          <button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-subscribers">
-            <i class="fa-solid fa-users-gear me-1"></i>Tài Khoản &amp; Sinh Viên
-            <?php if ($pendingResetCount > 0): ?>
-              <span class="badge bg-danger rounded-pill ms-1" title="Có <?= $pendingResetCount ?> yêu cầu cấp lại mật khẩu"><?= $pendingResetCount ?></span>
-            <?php endif; ?>
+    <!-- ══════════════════════════════════════════════════════════
+       MAIN WORKSPACE
+    ══════════════════════════════════════════════════════════════ -->
+    <div class="admin-main">
+      <header class="admin-topbar">
+        <div class="d-flex align-items-center gap-2">
+          <button type="button" class="btn-admin-ghost btn-admin-icon d-lg-none" onclick="toggleAdminSidebar()" aria-label="Mở menu">
+            <i class="fa-solid fa-bars"></i>
           </button>
-        </li>
-      <?php endif; ?>
-    </ul>
+          <span class="admin-section-title" id="adminCurrentSectionTitle">Quản lý Dịch vụ</span>
+        </div>
 
-    <!-- Tab Contents -->
-    <div class="tab-content" id="adminTabsContent">
+        <div class="d-flex align-items-center gap-2">
+          <!-- Nút chạy Health Check tự động -->
+          <form method="POST" action="index.php" class="d-inline">
+            <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>" />
+            <input type="hidden" name="action" value="run_health_check" />
+            <button type="submit" class="btn-admin-ghost d-none d-sm-inline-flex" title="Kiểm tra kết nối và độ trễ các dịch vụ">
+              <i class="fa-solid fa-heart-pulse text-success"></i>
+              <span>Health Check</span>
+            </button>
+          </form>
 
-      <!-- ========================================================
-           TAB 1: DỊCH VỤ & QUICK STATUS CHANGE
-      ======================================================== -->
-      <div class="tab-pane fade show active" id="tab-services">
-        <div class="utc-card p-4">
-          <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
-            <div>
-              <h5 class="fw-800 mb-0" style="color:var(--teal-primary)">Danh Sách Dịch Vụ CNTT</h5>
-              <p class="text-muted small mb-0">Cập nhật nhanh trạng thái trực tiếp hoặc chỉnh sửa thông tin dịch vụ.</p>
-            </div>
+          <button type="button" class="btn-admin-ghost btn-admin-icon" onclick="toggleUtcTheme()" title="Chuyển đổi giao diện Sáng / Tối" aria-label="Chuyển đổi giao diện Sáng / Tối">
+            <i id="iconThemeToggle" class="fa-regular fa-moon"></i>
+          </button>
+
+          <div class="admin-user-chip d-none d-md-flex">
+            <span class="admin-user-name"><?= htmlspecialchars($adminName) ?></span>
             <?php if ($adminRole === 'admin'): ?>
-              <button class="btn btn-sm btn-primary fw-600" style="background-color:var(--teal-primary);border-color:var(--teal-primary)" data-bs-toggle="modal" data-bs-target="#modalAddService">
-                <i class="fa-solid fa-plus me-1"></i>Thêm Dịch Vụ Mới
-              </button>
+              <span class="badge-role-admin">ADMIN</span>
+            <?php else: ?>
+              <span class="admin-group-tag">SINH VIÊN</span>
             <?php endif; ?>
           </div>
 
-          <!-- Bộ lọc nhanh dịch vụ -->
-          <div class="row g-2 align-items-center mb-3">
-            <div class="col-md-5">
-              <div class="input-group input-group-sm">
-                <span class="input-group-text"><i class="fa-solid fa-magnifying-glass"></i></span>
-                <input type="text" id="svcSearchInput" class="form-control" placeholder="Tìm theo tên hoặc mô tả dịch vụ..." oninput="filterServicesTable()" />
-              </div>
-            </div>
-            <div class="col-md-3">
-              <select id="svcGroupFilter" class="form-select form-select-sm" onchange="filterServicesTable()">
-                <option value="all">-- Tất cả phân nhóm --</option>
-                <?php foreach ($groups as $g): ?>
-                  <option value="<?= (int)$g['id'] ?>"><?= htmlspecialchars($g['name']) ?></option>
-                <?php endforeach; ?>
-              </select>
-            </div>
-            <div class="col-md-2">
-              <select id="svcStatusFilter" class="form-select form-select-sm" onchange="filterServicesTable()">
-                <option value="all">-- Tất cả trạng thái --</option>
-                <option value="operational">🟢 Hoạt động tốt</option>
-                <option value="degraded">🟡 Hiệu năng giảm</option>
-                <option value="partial_outage">🟠 Gián đoạn một phần</option>
-                <option value="major_outage">🔴 Sự cố nghiêm trọng</option>
-                <option value="maintenance">🔵 Đang bảo trì</option>
-              </select>
-            </div>
-            <div class="col-md-2 d-flex align-items-center gap-2">
-              <button type="button" class="btn btn-sm btn-outline-secondary flex-grow-1" onclick="resetServiceFilters()" title="Đặt lại bộ lọc">
-                <i class="fa-solid fa-rotate-left"></i>
-              </button>
-              <span class="badge bg-light text-secondary border text-nowrap" id="svcVisibleCount"><?= count($services) ?>/<?= count($services) ?></span>
-            </div>
-          </div>
+          <button type="button" class="btn-admin-ghost d-none d-sm-inline-flex" data-bs-toggle="modal" data-bs-target="#modalAdminProfile" title="Hồ sơ cá nhân &amp; Đổi mật khẩu">
+            <i class="fa-solid fa-user-gear"></i>
+            <span>Tài khoản</span>
+          </button>
 
-          <div class="table-responsive admin-table border">
-            <table class="table align-middle mb-0" id="servicesTable">
-              <thead>
-                <tr>
-                  <th style="width: 50px;">ID</th>
-                  <th>Dịch Vụ</th>
-                  <th>Phân Nhóm</th>
-                  <th>Icon</th>
-                  <th>Trạng Thái</th>
-                  <th>Đổi Nhanh Trạng Thái</th>
-                  <th>Health Check URL</th>
-                  <th class="text-end">Thao Tác</th>
-                </tr>
-              </thead>
-              <tbody>
-                <?php foreach ($services as $s): ?>
-                  <tr class="service-row"
-                      data-group="<?= (int)$s['group_id'] ?>"
-                      data-status="<?= htmlspecialchars($s['status']) ?>"
-                      data-search="<?= htmlspecialchars(mb_strtolower(($s['name'] ?? '') . ' ' . ($s['description'] ?? '') . ' ' . ($s['group_name'] ?? ''))) ?>">
-                    <td><code>#<?= $s['id'] ?></code></td>
-                    <td>
-                      <div class="fw-700 text-dark"><?= htmlspecialchars($s['name']) ?></div>
-                      <div class="text-muted small"><?= htmlspecialchars($s['description'] ?? '') ?></div>
-                    </td>
-                    <td><span class="badge bg-secondary"><?= htmlspecialchars($s['group_name'] ?? 'N/A') ?></span></td>
-                    <td><i class="fa-solid <?= htmlspecialchars($s['icon'] ?? 'fa-server') ?> fs-5" style="color:var(--teal-light)"></i></td>
-                    <td>
-                      <?php
-                        $badgeCls = match($s['status']) {
-                          'operational'    => 'badge-operational',
-                          'degraded'       => 'badge-degraded',
-                          'partial_outage' => 'badge-partial_outage',
-                          'major_outage'   => 'badge-major_outage',
-                          'maintenance'    => 'badge-maintenance',
-                          default          => 'badge-operational'
-                        };
-                      ?>
-                      <span class="utc-badge-status <?= $badgeCls ?>"><?= $s['status'] ?></span>
-                    </td>
-                    <td>
-                      <?php if ($adminRole !== 'student'): ?>
-                        <!-- Form Quick Status Change tức thì -->
-                        <form method="POST" action="index.php" class="d-inline">
-                          <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>" />
-                          <input type="hidden" name="action" value="quick_status" />
-                          <input type="hidden" name="service_id" value="<?= $s['id'] ?>" />
-                          <select name="status" class="form-select form-select-sm" style="width:auto;font-size:0.82rem" onchange="this.form.submit()">
-                            <option value="operational" <?= $s['status']==='operational'?'selected':''?>>🟢 Hoạt động tốt</option>
-                            <option value="degraded" <?= $s['status']==='degraded'?'selected':''?>>🟡 Hiệu năng giảm</option>
-                            <option value="partial_outage" <?= $s['status']==='partial_outage'?'selected':''?>>🟠 Gián đoạn một phần</option>
-                            <option value="major_outage" <?= $s['status']==='major_outage'?'selected':''?>>🔴 Sự cố nghiêm trọng</option>
-                            <option value="maintenance" <?= $s['status']==='maintenance'?'selected':''?>>🔵 Đang bảo trì</option>
-                          </select>
-                        </form>
-                      <?php else: ?>
-                        <span class="badge bg-light text-muted border py-1 px-2"><i class="fa-solid fa-lock me-1"></i>Chỉ xem</span>
-                      <?php endif; ?>
-                    </td>
-                    <td>
-                      <?php if (!empty($s['check_url'])): ?>
-                        <a href="<?= htmlspecialchars($s['check_url']) ?>" target="_blank" class="small text-truncate d-inline-block" style="max-width:140px" title="<?= htmlspecialchars($s['check_url']) ?>">
-                          <i class="fa-solid fa-link me-1"></i><?= htmlspecialchars($s['check_url']) ?>
-                        </a>
-                      <?php else: ?>
-                        <span class="text-muted small">Chưa cấu hình</span>
-                      <?php endif; ?>
-                    </td>
+          <a href="logout.php" class="btn-admin-ghost is-danger" title="Đăng xuất">
+            <i class="fa-solid fa-right-from-bracket"></i>
+            <span class="d-none d-sm-inline">Đăng xuất</span>
+          </a>
+        </div>
+      </header>
+
+      <main class="admin-content-body">
+
+        <!-- Flash message -->
+        <?php if ($flash): ?>
+          <div class="alert alert-<?= htmlspecialchars($flash['type']) ?> alert-dismissible fade show d-flex align-items-center justify-content-between mb-3 py-2 px-3 small" role="alert">
+            <div>
+              <i class="fa-solid <?= $flash['type'] === 'success' ? 'fa-circle-check text-success' : 'fa-triangle-exclamation text-danger' ?> me-2"></i>
+              <span><?= htmlspecialchars($flash['message']) ?></span>
+            </div>
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+          </div>
+        <?php endif; ?>
+
+        <!-- Thông báo phân quyền Sinh viên nếu áp dụng -->
+        <?php if ($adminRole === 'student'): ?>
+          <div class="alert alert-info py-2 px-3 small d-flex align-items-center gap-2 mb-3">
+            <i class="fa-solid fa-graduation-cap fs-6 text-teal me-1"></i>
+            <span>Chào mừng bạn đến với Cổng theo dõi dịch vụ UTH dành cho <strong>Sinh viên</strong>. Bạn đang xem ở chế độ tra cứu.</span>
+          </div>
+        <?php endif; ?>
+
+        <!-- Compact Single-Row Metrics Strip (5 chỉ số gọn thay cho 8 thẻ pastel) -->
+        <div class="admin-metrics-strip">
+          <div class="admin-metric-cell" role="button" onclick="switchAdminTab('#tab-services')" title="Xem danh sách dịch vụ">
+            <div class="admin-metric-label">Dịch vụ hoạt động</div>
+            <div class="admin-metric-value"><?= $operationalCount ?> / <?= $totalServices ?></div>
+            <div class="admin-metric-sub"><?= $outageCount ?> sự cố &bull; <?= $maintenanceCount ?> bảo trì</div>
+          </div>
+          <div class="admin-metric-cell" role="button" onclick="switchAdminTab('#tab-incidents')" title="Xem sự cố hệ thống">
+            <div class="admin-metric-label">Sự cố công bố</div>
+            <div class="admin-metric-value <?= $activeIncidentsCount > 0 ? 'text-danger' : '' ?>"><?= $activeIncidentsCount ?></div>
+            <div class="admin-metric-sub">Đang xử lý</div>
+          </div>
+          <div class="admin-metric-cell" role="button" onclick="switchAdminTab('#tab-fifo-incidents')" title="Xem hàng đợi sự cố FIFO">
+            <div class="admin-metric-label">Hàng đợi FIFO</div>
+            <div class="admin-metric-value <?= $pendingFifoCount > 0 ? 'text-warning' : '' ?>"><?= $pendingFifoCount ?></div>
+            <div class="admin-metric-sub">Báo cáo chờ duyệt</div>
+          </div>
+          <div class="admin-metric-cell" role="button" onclick="switchAdminTab('#tab-reports')" title="Xem báo cáo Uptime & SLA 90 ngày">
+            <div class="admin-metric-label">Uptime SLA 90 ngày</div>
+            <div class="admin-metric-value" style="color:var(--adm-accent)"><?= $systemAvgUptime ?>%</div>
+            <div class="admin-metric-sub">Trung bình hệ thống</div>
+          </div>
+          <div class="admin-metric-cell" <?= $adminRole === 'admin' ? 'role="button" onclick="switchAdminTab(\'#tab-subscribers\')" title="Quản lý tài khoản & sinh viên"' : '' ?>>
+            <div class="admin-metric-label">Tài khoản &amp; SV</div>
+            <div class="admin-metric-value"><?= $totalUsersCount ?></div>
+            <div class="admin-metric-sub"><?= $totalSubscribers ?> kênh nhận tin</div>
+          </div>
+        </div>
+
+        <!-- Tab Contents -->
+        <div class="tab-content" id="adminTabsContent">
+
+          <!-- ========================================================
+               TAB 1: DỊCH VỤ & QUICK STATUS CHANGE
+          ======================================================== -->
+          <div class="tab-pane fade show active" id="tab-services">
+            <div class="utc-card p-4">
+              <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+                <div>
+                  <h5 class="fw-800 mb-0" style="color:var(--teal-primary)">Danh Sách Dịch Vụ CNTT</h5>
+                  <p class="text-muted small mb-0">Cập nhật nhanh trạng thái trực tiếp hoặc chỉnh sửa thông tin dịch vụ.</p>
+                </div>
+                <?php if ($adminRole === 'admin'): ?>
+                  <button class="btn btn-sm btn-primary fw-600" style="background-color:var(--teal-primary);border-color:var(--teal-primary)" data-bs-toggle="modal" data-bs-target="#modalAddService">
+                    <i class="fa-solid fa-plus me-1"></i>Thêm Dịch Vụ Mới
+                  </button>
+                <?php endif; ?>
+              </div>
+
+              <!-- Bộ lọc nhanh dịch vụ -->
+              <div class="row g-2 align-items-center mb-3">
+                <div class="col-md-5">
+                  <div class="input-group input-group-sm">
+                    <span class="input-group-text"><i class="fa-solid fa-magnifying-glass"></i></span>
+                    <input type="text" id="svcSearchInput" class="form-control" placeholder="Tìm theo tên hoặc mô tả dịch vụ..." oninput="filterServicesTable()" />
+                  </div>
+                </div>
+                <div class="col-md-3">
+                  <select id="svcGroupFilter" class="form-select form-select-sm" onchange="filterServicesTable()">
+                    <option value="all">-- Tất cả phân nhóm --</option>
+                    <?php foreach ($groups as $g): ?>
+                      <option value="<?= (int)$g['id'] ?>"><?= htmlspecialchars($g['name']) ?></option>
+                    <?php endforeach; ?>
+                  </select>
+                </div>
+                <div class="col-md-2">
+                  <select id="svcStatusFilter" class="form-select form-select-sm" onchange="filterServicesTable()">
+                    <option value="all">-- Tất cả trạng thái --</option>
+                    <option value="operational">🟢 Hoạt động tốt</option>
+                    <option value="degraded">🟡 Hiệu năng giảm</option>
+                    <option value="partial_outage">🟠 Gián đoạn một phần</option>
+                    <option value="major_outage">🔴 Sự cố nghiêm trọng</option>
+                    <option value="maintenance">🔵 Đang bảo trì</option>
+                  </select>
+                </div>
+                <div class="col-md-2 d-flex align-items-center gap-2">
+                  <button type="button" class="btn btn-sm btn-outline-secondary flex-grow-1" onclick="resetServiceFilters()" title="Đặt lại bộ lọc">
+                    <i class="fa-solid fa-rotate-left"></i>
+                  </button>
+                  <span class="badge bg-light text-secondary border text-nowrap" id="svcVisibleCount"><?= count($services) ?>/<?= count($services) ?></span>
+                </div>
+              </div>
+
+              <div class="table-responsive admin-table border">
+                <table class="table align-middle mb-0" id="servicesTable">
+                  <thead>
+                    <tr>
+                      <th style="width: 50px;">ID</th>
+                      <th>Dịch Vụ</th>
+                      <th>Phân Nhóm</th>
+                      <th>Icon</th>
+                      <th>Trạng Thái</th>
+                      <th>Đổi Nhanh Trạng Thái</th>
+                      <th>Health Check URL</th>
+                      <th class="text-end">Thao Tác</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <?php foreach ($services as $s): ?>
+                      <tr class="service-row"
+                          data-group="<?= (int)$s['group_id'] ?>"
+                          data-status="<?= htmlspecialchars($s['status']) ?>"
+                          data-search="<?= htmlspecialchars(mb_strtolower(($s['name'] ?? '') . ' ' . ($s['description'] ?? '') . ' ' . ($s['group_name'] ?? ''))) ?>">
+                        <td><code>#<?= $s['id'] ?></code></td>
+                        <td>
+                          <div class="fw-700 text-dark"><?= htmlspecialchars($s['name']) ?></div>
+                          <div class="text-muted small"><?= htmlspecialchars($s['description'] ?? '') ?></div>
+                        </td>
+                        <td><span class="badge bg-secondary"><?= htmlspecialchars($s['group_name'] ?? 'N/A') ?></span></td>
+                        <td><i class="fa-solid <?= htmlspecialchars($s['icon'] ?? 'fa-server') ?> fs-5" style="color:var(--teal-light)"></i></td>
+                        <td>
+                          <?php
+                            $badgeCls = match($s['status']) {
+                              'operational'    => 'badge-operational',
+                              'degraded'       => 'badge-degraded',
+                              'partial_outage' => 'badge-partial_outage',
+                              'major_outage'   => 'badge-major_outage',
+                              'maintenance'    => 'badge-maintenance',
+                              default          => 'badge-operational'
+                            };
+                          ?>
+                          <span class="utc-badge-status <?= $badgeCls ?>"><?= $s['status'] ?></span>
+                        </td>
+                        <td>
+                          <?php if ($adminRole !== 'student'): ?>
+                            <!-- Form Quick Status Change tức thì -->
+                            <form method="POST" action="index.php" class="d-inline">
+                              <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>" />
+                              <input type="hidden" name="action" value="quick_status" />
+                              <input type="hidden" name="service_id" value="<?= $s['id'] ?>" />
+                              <select name="status" class="form-select form-select-sm" style="width:auto;font-size:0.82rem" onchange="this.form.submit()">
+                                <option value="operational" <?= $s['status']==='operational'?'selected':''?>>🟢 Hoạt động tốt</option>
+                                <option value="degraded" <?= $s['status']==='degraded'?'selected':''?>>🟡 Hiệu năng giảm</option>
+                                <option value="partial_outage" <?= $s['status']==='partial_outage'?'selected':''?>>🟠 Gián đoạn một phần</option>
+                                <option value="major_outage" <?= $s['status']==='major_outage'?'selected':''?>>🔴 Sự cố nghiêm trọng</option>
+                                <option value="maintenance" <?= $s['status']==='maintenance'?'selected':''?>>🔵 Đang bảo trì</option>
+                              </select>
+                            </form>
+                          <?php else: ?>
+                            <span class="badge bg-light text-muted border py-1 px-2"><i class="fa-solid fa-lock me-1"></i>Chỉ xem</span>
+                          <?php endif; ?>
+                        </td>
+                        <td>
+                          <?php if (!empty($s['check_url'])): ?>
+                            <a href="<?= htmlspecialchars($s['check_url']) ?>" target="_blank" class="small text-truncate d-inline-block" style="max-width:140px" title="<?= htmlspecialchars($s['check_url']) ?>">
+                              <i class="fa-solid fa-link me-1"></i><?= htmlspecialchars($s['check_url']) ?>
+                            </a>
+                          <?php else: ?>
+                            <span class="text-muted small">Chưa cấu hình</span>
+                          <?php endif; ?>
+                        </td>
                     <td class="text-end">
                       <?php if ($adminRole === 'admin'): ?>
                         <button class="btn btn-sm btn-outline-primary me-1" data-bs-toggle="modal" data-bs-target="#modalEditService<?= $s['id'] ?>" title="Sửa dịch vụ">
@@ -3886,7 +3881,9 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
       </div>
 
     </div>
-  </main>
+      </main>
+    </div>
+  </div>
 
   <!-- ══════════════════════════════════════════════════════════
      MODALS
@@ -4394,7 +4391,7 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
   <!-- Bootstrap 5 Bundle JS -->
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <!-- Admin UI & Filter Helpers -->
-  <script src="../assets/js/admin.js?v=1.0"></script>
+  <script src="../assets/js/admin.js?v=2.0"></script>
   <!-- Chart.js Config & Modal Helpers -->
   <script>
   document.addEventListener('DOMContentLoaded', () => {

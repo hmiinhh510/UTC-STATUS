@@ -307,8 +307,8 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
         <?php endif; ?>
       </nav>
 
-      <!-- Shortcuts: Khu vực Quản trị -->
       <?php if ($adminRole === 'admin'): ?>
+      <!-- Shortcuts: Khu vực Quản trị -->
       <div class="uth-sidebar-links">
         <a href="admin/index.php" class="uth-sidebar-link-mini">
           <i class="fa-solid fa-gauge-high text-success"></i>

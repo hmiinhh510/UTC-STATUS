@@ -257,4 +257,32 @@ class FrontendConsistencyTest extends TestCase {
         $this->assertStringContainsString("case 'send_test_notification':", $adminSource);
         $this->assertStringContainsString('notifyVerifiedSubscribers(', $adminSource);
     }
+
+    public function testAdminDashboardRendersEnterpriseSidebarAndMetricsStrip(): void {
+        $adminSession = [
+            'admin_id'   => 1,
+            'admin_name' => 'Admin User',
+            'admin_role' => 'admin'
+        ];
+
+        $res = $this->callEndpoint('admin/index.php', [], [], $adminSession);
+        $html = $res['stdout'];
+
+        $expectedTokens = [
+            'admin-sidebar',
+            'admin-topbar',
+            'admin-metrics-strip',
+            'admin-status-pill',
+            'adminCurrentSectionTitle',
+            'toggleAdminSidebar',
+        ];
+
+        foreach ($expectedTokens as $token) {
+            $this->assertStringContainsString(
+                $token,
+                $html,
+                "Dashboard Admin mới phải chứa thành phần giao diện: {$token}"
+            );
+        }
+    }
 }

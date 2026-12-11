@@ -929,7 +929,7 @@ try {
     body {
       min-height: 100vh;
       display: flex;
-      align-items: center;
+      align-items: flex-start;
       justify-content: center;
       background-color: #e2e8f0;
       font-family: var(--font-family);
@@ -954,7 +954,7 @@ try {
       height: 100%;
       display: block;
       object-fit: cover;
-      object-position: right 22%;
+      object-position: right top;
     }
 
     .auth-bg-scrim {
@@ -963,8 +963,8 @@ try {
       background: linear-gradient(
         180deg,
         rgba(255, 255, 255, 0.0) 0%,
-        rgba(255, 255, 255, 0.04) 55%,
-        rgba(15, 23, 42, 0.16) 100%
+        rgba(255, 255, 255, 0.03) 50%,
+        rgba(15, 23, 42, 0.12) 100%
       );
     }
 
@@ -974,38 +974,41 @@ try {
       width: 100%;
       max-width: 1380px;
       margin: 0 auto;
-      padding: 1.5rem 2rem;
+      padding: clamp(185px, 22vh, 230px) 2rem 1.75rem;
     }
 
     .auth-viewport {
       display: grid;
-      grid-template-columns: minmax(0, 1.32fr) minmax(395px, 445px);
-      gap: 2rem;
-      min-height: calc(100vh - 3rem);
-      align-items: end;
+      grid-template-columns: minmax(0, 1.32fr) minmax(390px, 440px);
+      gap: 1.75rem;
+      align-items: stretch;
     }
 
-    /* Left Showcase Column (Notice Board sitting low so campus building stays open & bright) */
+    /* Equal-Height Left & Right Frosted Daylight Panels */
     .auth-stage-info {
       display: flex;
-      flex-direction: column;
-      justify-content: flex-end;
+      align-items: stretch;
       min-width: 0;
     }
 
     .auth-notice-board {
-      background: rgba(255, 255, 255, 0.96);
-      border: 1px solid #dbe4ea;
-      border-top: 3px solid var(--auth-brand);
-      border-radius: 12px;
-      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14);
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      background: rgba(255, 255, 255, 0.82);
+      backdrop-filter: blur(12px) saturate(125%);
+      -webkit-backdrop-filter: blur(12px) saturate(125%);
+      border: 1px solid rgba(255, 255, 255, 0.78);
+      border-radius: 16px;
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12);
       overflow: hidden;
     }
 
     .auth-notice-head {
-      background: #f8fafc;
-      border-bottom: 1px solid #e2e8f0;
-      padding: 0.9rem 1.25rem;
+      background: rgba(255, 255, 255, 0.45);
+      border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+      padding: 1.05rem 1.35rem;
     }
 
     .auth-hero-title {
@@ -1022,27 +1025,28 @@ try {
 
     .auth-hero-desc {
       font-size: 0.84rem;
-      line-height: 1.45;
-      color: #475569;
+      line-height: 1.48;
+      color: #334155;
       margin: 0;
     }
 
     .auth-bulletin-grid {
+      flex: 1;
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      background: #ffffff;
+      background: transparent;
     }
 
     .auth-bulletin-card {
-      padding: 0.95rem 1.15rem 1.05rem;
+      padding: 1.05rem 1.25rem;
       display: flex;
       flex-direction: column;
-      gap: 0.6rem;
+      gap: 0.75rem;
       min-width: 0;
     }
 
     .auth-bulletin-card + .auth-bulletin-card {
-      border-left: 1px solid #e2e8f0;
+      border-left: 1px solid rgba(15, 23, 42, 0.08);
     }
 
     .auth-bulletin-header {
@@ -1050,15 +1054,15 @@ try {
       align-items: center;
       justify-content: space-between;
       gap: 0.5rem;
-      padding-bottom: 0.45rem;
-      border-bottom: 1px solid #f1f5f9;
+      padding-bottom: 0.5rem;
+      border-bottom: 1px solid rgba(15, 23, 42, 0.08);
     }
 
     .auth-bulletin-title {
       display: flex;
       align-items: center;
       gap: 0.45rem;
-      font-size: 0.84rem;
+      font-size: 0.85rem;
       font-weight: 700;
       color: #0f172a;
       margin: 0;
@@ -1069,23 +1073,23 @@ try {
       font-weight: 700;
       padding: 0.15rem 0.5rem;
       border-radius: 6px;
-      background: #f1f5f9;
+      background: rgba(255, 255, 255, 0.72);
       color: #475569;
-      border: 1px solid #e2e8f0;
+      border: 1px solid rgba(15, 23, 42, 0.1);
       flex-shrink: 0;
     }
 
     .auth-bulletin-list {
       display: flex;
       flex-direction: column;
-      gap: 0.55rem;
+      gap: 0.65rem;
     }
 
     .auth-bulletin-item {
-      background: #f8fafc;
-      border: 1px solid #e2e8f0;
-      border-radius: 8px;
-      padding: 0.58rem 0.72rem;
+      background: rgba(255, 255, 255, 0.64);
+      border: 1px solid rgba(15, 23, 42, 0.08);
+      border-radius: 10px;
+      padding: 0.7rem 0.85rem;
     }
 
     .auth-bulletin-item-top {
@@ -1093,14 +1097,14 @@ try {
       align-items: flex-start;
       justify-content: space-between;
       gap: 0.5rem;
-      margin-bottom: 0.25rem;
+      margin-bottom: 0.32rem;
     }
 
     .auth-bulletin-item-title {
-      font-size: 0.8rem;
+      font-size: 0.82rem;
       font-weight: 700;
-      color: #1e293b;
-      line-height: 1.35;
+      color: #0f172a;
+      line-height: 1.38;
       display: -webkit-box;
       -webkit-line-clamp: 2;
       -webkit-box-orient: vertical;
@@ -1110,7 +1114,7 @@ try {
     .auth-bulletin-pill {
       font-size: 0.66rem;
       font-weight: 700;
-      padding: 0.14rem 0.45rem;
+      padding: 0.16rem 0.48rem;
       border-radius: 5px;
       white-space: nowrap;
       flex-shrink: 0;
@@ -1135,41 +1139,58 @@ try {
     }
 
     .auth-bulletin-meta {
-      font-size: 0.72rem;
-      color: #64748b;
+      font-size: 0.73rem;
+      color: #475569;
       display: flex;
       flex-wrap: wrap;
-      gap: 0.35rem 0.75rem;
+      gap: 0.35rem 0.8rem;
       line-height: 1.35;
     }
 
     .auth-bulletin-empty {
-      font-size: 0.78rem;
+      font-size: 0.79rem;
       color: #475569;
-      padding: 0.45rem 0.25rem;
+      padding: 0.5rem 0.25rem;
       display: flex;
       align-items: center;
       gap: 0.5rem;
     }
 
-    /* Right Column Crisp White Form Card */
+    .auth-notice-foot {
+      background: rgba(255, 255, 255, 0.45);
+      border-top: 1px solid rgba(15, 23, 42, 0.08);
+      padding: 0.72rem 1.35rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      font-size: 0.76rem;
+      color: #475569;
+    }
+
+    /* Right Column Matching Frosted Daylight Form Card */
     .auth-card-wrap {
       display: flex;
-      align-items: center;
+      align-items: stretch;
       justify-content: flex-end;
-      align-self: center;
     }
 
     .auth-card {
       width: 100%;
-      background: #ffffff;
-      border: 1px solid #dbe4ea;
-      border-top: 3px solid var(--auth-brand);
-      border-radius: 14px;
-      padding: 2rem 2.1rem;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-start;
+      background: rgba(255, 255, 255, 0.82);
+      backdrop-filter: blur(12px) saturate(125%);
+      -webkit-backdrop-filter: blur(12px) saturate(125%);
+      border: 1px solid rgba(255, 255, 255, 0.78);
+      border-radius: 16px;
+      padding: 1.65rem 1.85rem;
       position: relative;
       overflow: hidden;
-      box-shadow: 0 14px 36px rgba(15, 23, 42, 0.16);
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12);
       transition: all 0.2s ease;
     }
 
@@ -1177,31 +1198,41 @@ try {
       padding-right: 2.5rem !important;
     }
 
+    .auth-card .input-group {
+      background-color: rgba(255, 255, 255, 0.92);
+    }
+
+    .auth-card .testing-box {
+      background: rgba(255, 255, 255, 0.6);
+      border-color: rgba(15, 23, 42, 0.14);
+      margin-top: 1.15rem;
+    }
+
     /* Brand Header */
     .brand-badge {
-      width: 48px;
-      height: 48px;
-      background-color: var(--auth-brand-soft);
+      width: 44px;
+      height: 44px;
+      background-color: rgba(230, 244, 241, 0.9);
       color: var(--auth-brand);
       border-radius: 12px;
       display: flex;
       align-items: center;
       justify-content: center;
-      font-size: 1.45rem;
-      margin: 0 auto 0.65rem auto;
+      font-size: 1.35rem;
+      margin: 0 auto 0.55rem auto;
     }
 
     .auth-title {
       font-weight: 800;
-      font-size: 1.35rem;
+      font-size: 1.3rem;
       letter-spacing: -0.5px;
       color: var(--text-primary);
-      margin-bottom: 0.2rem;
+      margin-bottom: 0.15rem;
     }
 
     .auth-subtitle {
-      font-size: 0.82rem;
-      color: var(--text-muted);
+      font-size: 0.81rem;
+      color: #475569;
     }
 
     @media (max-width: 1080px) {
@@ -1212,7 +1243,6 @@ try {
       .auth-viewport {
         grid-template-columns: 1fr;
         gap: 1.25rem;
-        min-height: auto;
       }
 
       .auth-card-wrap {
@@ -1222,10 +1252,15 @@ try {
 
       .auth-card {
         max-width: 520px;
+        height: auto;
       }
 
       .auth-stage-info {
         order: 2;
+      }
+
+      .auth-notice-board {
+        height: auto;
       }
     }
 
@@ -1236,22 +1271,22 @@ try {
 
       .auth-bulletin-card + .auth-bulletin-card {
         border-left: none;
-        border-top: 1px solid #e2e8f0;
+        border-top: 1px solid rgba(15, 23, 42, 0.08);
       }
 
       .auth-card {
-        padding: 1.65rem 1.35rem;
+        padding: 1.5rem 1.25rem;
       }
     }
 
     /* Navigation Tab Pills */
     .auth-nav-pills {
-      background: #f1f5f9;
+      background: rgba(241, 245, 249, 0.8);
       border-radius: 12px;
       padding: 4px;
       display: flex;
-      margin-bottom: 1.75rem;
-      border: 1px solid var(--border-color);
+      margin-bottom: 1.25rem;
+      border: 1px solid rgba(15, 23, 42, 0.08);
       gap: 3px;
     }
 
@@ -1653,6 +1688,11 @@ $incStatusLabels = [
               </div>
             </div>
           </div>
+
+          <div class="auth-notice-foot">
+            <span><i class="fa-solid fa-circle-info me-1" style="color: var(--auth-brand);"></i>Dữ liệu đồng bộ trực tiếp từ hệ thống giám sát dịch vụ CNTT</span>
+            <span>Trung tâm Ứng dụng CNTT &bull; UTH</span>
+          </div>
         </div>
       </section>
 
@@ -1661,7 +1701,7 @@ $incStatusLabels = [
         <div class="auth-card">
       
       <!-- Brand Header -->
-      <div class="text-center mb-4">
+      <div class="text-center mb-3">
         <div class="brand-badge">
           <i class="fa-solid fa-shield-halved"></i>
         </div>

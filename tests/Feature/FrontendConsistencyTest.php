@@ -328,4 +328,25 @@ class FrontendConsistencyTest extends TestCase {
         $this->assertStringContainsString('Chỉ huy sự cố', $adminHtml);
         $this->assertStringContainsString('Khu vực Quản trị', $adminHtml);
     }
+
+    public function testLoginPageRendersFullScreenCampusAndPublicBulletins(): void {
+        $res  = $this->callEndpoint('admin/login.php', [], [], []);
+        $html = $res['stdout'];
+
+        $expectedTokens = [
+            'auth-bg-layer',
+            '../assets/img/uth-campus.jpg',
+            'Lịch bảo trì sắp tới',
+            'Thông báo &amp; Sự cố',
+            'authHeroCaption',
+            'dịch vụ ổn định',
+        ];
+        foreach ($expectedTokens as $token) {
+            $this->assertStringContainsString(
+                $token,
+                $html,
+                "Trang đăng nhập nền toàn màn hình phải chứa: {$token}"
+            );
+        }
+    }
 }

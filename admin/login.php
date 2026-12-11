@@ -893,29 +893,152 @@ $pendingForgotOtp   = is_array($_SESSION['pending_password_reset_otp'] ?? null) 
       display: flex;
       align-items: center;
       justify-content: center;
-      background-color: var(--bg-page);
-      background-image: radial-gradient(#cbd5e1 1.2px, transparent 1.2px);
-      background-size: 26px 26px;
+      background-color: #f1f5f9;
+      background-image: radial-gradient(#cbd5e1 1.1px, transparent 1.1px);
+      background-size: 24px 24px;
       font-family: var(--font-family);
-      padding: 2rem 1rem;
+      padding: 1.75rem 1rem;
       margin: 0;
       color: var(--text-primary);
     }
 
     .auth-wrapper {
       width: 100%;
-      max-width: 490px;
+      max-width: 1120px;
       margin: auto;
     }
 
+    .auth-shell {
+      display: grid;
+      grid-template-columns: 1.12fr 0.96fr;
+      background: #ffffff;
+      border: 1px solid #dbe4ea;
+      border-radius: 24px;
+      overflow: hidden;
+      box-shadow: 0 24px 55px -16px rgba(15, 23, 42, 0.14), 0 4px 12px -2px rgba(0, 122, 120, 0.08);
+      min-height: 640px;
+    }
+
+    /* Left Showcase Column (HD UTH Campus + Institutional Panel) */
+    .auth-hero {
+      display: flex;
+      flex-direction: column;
+      background: linear-gradient(165deg, #054442 0%, #065a57 52%, #042f2e 100%);
+      color: #ffffff;
+      position: relative;
+    }
+
+    .auth-hero-media {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      background: #e2e8f0;
+      overflow: hidden;
+      flex-shrink: 0;
+      border-bottom: 3px solid #10b981;
+    }
+
+    .auth-hero-img {
+      width: 100%;
+      height: 100%;
+      display: block;
+      object-fit: cover;
+      object-position: center center;
+    }
+
+    .auth-hero-body {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 1.75rem 2rem 1.6rem;
+      gap: 1.25rem;
+    }
+
+    .auth-hero-eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      width: fit-content;
+      padding: 0.34rem 0.78rem;
+      border-radius: 999px;
+      font-size: 0.71rem;
+      font-weight: 700;
+      letter-spacing: 0.6px;
+      text-transform: uppercase;
+      background: rgba(255, 255, 255, 0.13);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      color: #d1fae5;
+      margin-bottom: 0.75rem;
+    }
+
+    .auth-hero-title {
+      font-size: 1.45rem;
+      font-weight: 800;
+      line-height: 1.28;
+      letter-spacing: -0.3px;
+      margin: 0 0 0.5rem 0;
+      color: #ffffff;
+    }
+
+    .auth-hero-desc {
+      font-size: 0.89rem;
+      line-height: 1.55;
+      color: rgba(236, 253, 245, 0.86);
+      margin: 0;
+      min-height: 2.8em;
+    }
+
+    .auth-hero-highlights {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 0.65rem;
+    }
+
+    .auth-hero-chip {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      padding: 0.62rem 0.85rem;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.13);
+      font-size: 0.82rem;
+      color: #f0fdfa;
+    }
+
+    .auth-hero-chip-icon {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      background: rgba(16, 185, 129, 0.22);
+      color: #6ee7b7;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      font-size: 0.88rem;
+    }
+
+    .auth-hero-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      padding-top: 0.9rem;
+      border-top: 1px solid rgba(255, 255, 255, 0.14);
+      font-size: 0.75rem;
+      color: rgba(209, 250, 229, 0.78);
+    }
+
+    /* Right Form Column */
     .auth-card {
       background: #ffffff;
-      border: 1px solid var(--border-color);
-      border-radius: 22px;
-      padding: 2.25rem;
-      box-shadow: 0 20px 45px -10px rgba(0, 122, 120, 0.12), 0 4px 6px -2px rgba(0, 0, 0, 0.03);
+      padding: 2.15rem 2.25rem;
       position: relative;
-      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
       transition: all 0.3s ease;
     }
 
@@ -929,18 +1052,22 @@ $pendingForgotOtp   = is_array($_SESSION['pending_password_reset_otp'] ?? null) 
       background: linear-gradient(90deg, var(--auth-brand), var(--auth-brand-light), #10b981);
     }
 
+    .auth-card .alert-dismissible {
+      padding-right: 2.5rem !important;
+    }
+
     /* Brand Header */
     .brand-badge {
-      width: 52px;
-      height: 52px;
+      width: 48px;
+      height: 48px;
       background-color: var(--auth-brand-soft);
       color: var(--auth-brand);
       border-radius: 14px;
       display: flex;
       align-items: center;
       justify-content: center;
-      font-size: 1.6rem;
-      margin: 0 auto 0.85rem auto;
+      font-size: 1.45rem;
+      margin: 0 auto 0.7rem auto;
       box-shadow: 0 4px 10px rgba(0, 122, 120, 0.12);
     }
 
@@ -955,6 +1082,41 @@ $pendingForgotOtp   = is_array($_SESSION['pending_password_reset_otp'] ?? null) 
     .auth-subtitle {
       font-size: 0.82rem;
       color: var(--text-muted);
+    }
+
+    @media (max-width: 960px) {
+      .auth-wrapper {
+        max-width: 540px;
+      }
+
+      .auth-shell {
+        grid-template-columns: 1fr;
+        min-height: auto;
+      }
+
+      .auth-hero-body {
+        padding: 1.1rem 1.4rem;
+        gap: 0.65rem;
+      }
+
+      .auth-hero-highlights,
+      .auth-hero-footer {
+        display: none;
+      }
+
+      .auth-hero-title {
+        font-size: 1.12rem;
+        margin-bottom: 0.25rem;
+      }
+
+      .auth-hero-desc {
+        font-size: 0.82rem;
+        min-height: 0;
+      }
+
+      .auth-card {
+        padding: 1.75rem 1.45rem;
+      }
     }
 
     /* Navigation Tab Pills */
@@ -1240,8 +1402,61 @@ $pendingForgotOtp   = is_array($_SESSION['pending_password_reset_otp'] ?? null) 
 </head>
 <body>
 
+<?php
+$heroCaptions = [
+    'login'    => 'Theo dõi tình trạng hoạt động các dịch vụ CNTT trọng yếu, sự cố tức thời và lịch bảo trì hệ thống theo thời gian thực.',
+    'register' => 'Đăng ký tài khoản Sinh viên UTH và xác thực bằng mã OTP 6 chữ số gửi trực tiếp qua Gmail để sử dụng đầy đủ tính năng.',
+    'forgot'   => 'Khôi phục mật khẩu nhanh chóng và an toàn bằng mã OTP 6 chữ số gửi về địa chỉ Gmail đã đăng ký.',
+];
+$initialHeroCaption = $heroCaptions[$activeTab] ?? $heroCaptions['login'];
+?>
   <div class="auth-wrapper">
-    <div class="auth-card">
+    <div class="auth-shell">
+
+      <!-- Left Column: Sharp UTH Campus Visual & Institutional Overview -->
+      <aside class="auth-hero">
+        <div class="auth-hero-media">
+          <img
+            src="../assets/img/uth-campus.jpg"
+            alt="Trường Đại học Giao thông Vận tải Thành phố Hồ Chí Minh (UTH)"
+            class="auth-hero-img"
+          />
+        </div>
+
+        <div class="auth-hero-body">
+          <div>
+            <div class="auth-hero-eyebrow">
+              <i class="fa-solid fa-building-columns"></i>
+              <span>Cổng Giám Sát Dịch Vụ CNTT</span>
+            </div>
+            <h2 class="auth-hero-title">Đại học Giao thông Vận tải TP.HCM</h2>
+            <p class="auth-hero-desc" id="authHeroCaption"><?= htmlspecialchars($initialHeroCaption) ?></p>
+          </div>
+
+          <div class="auth-hero-highlights">
+            <div class="auth-hero-chip">
+              <div class="auth-hero-chip-icon"><i class="fa-solid fa-wave-square"></i></div>
+              <div><strong>Giám sát tức thời</strong> &bull; LMS, Cổng SV, Email &amp; Wifi eduroam</div>
+            </div>
+            <div class="auth-hero-chip">
+              <div class="auth-hero-chip-icon"><i class="fa-regular fa-calendar-check"></i></div>
+              <div><strong>Lịch bảo trì minh bạch</strong> &bull; Cảnh báo chủ động trước khi gián đoạn</div>
+            </div>
+            <div class="auth-hero-chip">
+              <div class="auth-hero-chip-icon"><i class="fa-solid fa-envelope-circle-check"></i></div>
+              <div><strong>Xác thực Email OTP</strong> &bull; Bảo vệ tài khoản khi đăng ký &amp; đặt lại mật khẩu</div>
+            </div>
+          </div>
+
+          <div class="auth-hero-footer">
+            <span><i class="fa-solid fa-circle-dot text-success me-1"></i>Hệ thống sẵn sàng 24/7</span>
+            <span>Trung tâm Ứng dụng CNTT &bull; UTH</span>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Right Column: Authentication Tabs & Forms -->
+      <div class="auth-card">
       
       <!-- Brand Header -->
       <div class="text-center mb-4">
@@ -1786,6 +2001,7 @@ $pendingForgotOtp   = is_array($_SESSION['pending_password_reset_otp'] ?? null) 
         <?php endif; ?>
       </div>
 
+      </div>
     </div>
   </div>
 
@@ -1810,6 +2026,16 @@ $pendingForgotOtp   = is_array($_SESSION['pending_password_reset_otp'] ?? null) 
       const activePane = document.getElementById('pane-' + tabName);
       if (activeBtn) activeBtn.classList.add('active');
       if (activePane) activePane.classList.add('active');
+
+      const heroCaptions = {
+        login: 'Theo dõi tình trạng hoạt động các dịch vụ CNTT trọng yếu, sự cố tức thời và lịch bảo trì hệ thống theo thời gian thực.',
+        register: 'Đăng ký tài khoản Sinh viên UTH và xác thực bằng mã OTP 6 chữ số gửi trực tiếp qua Gmail để sử dụng đầy đủ tính năng.',
+        forgot: 'Khôi phục mật khẩu nhanh chóng và an toàn bằng mã OTP 6 chữ số gửi về địa chỉ Gmail đã đăng ký.'
+      };
+      const heroCaptionEl = document.getElementById('authHeroCaption');
+      if (heroCaptionEl && heroCaptions[tabName]) {
+        heroCaptionEl.textContent = heroCaptions[tabName];
+      }
 
       if (history.pushState) {
         history.pushState(null, null, '#tab-' + tabName);

@@ -976,7 +976,7 @@ try {
       height: 100%;
       display: block;
       object-fit: cover;
-      object-position: center 24%;
+      object-position: right 22%;
     }
 
     .auth-bg-scrim {

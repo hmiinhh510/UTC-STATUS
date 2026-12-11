@@ -285,4 +285,47 @@ class FrontendConsistencyTest extends TestCase {
             );
         }
     }
+
+    public function testStudentStatusPageHidesHistoryCommanderAndAdminAreaLinks(): void {
+        $studentRes = $this->callEndpoint('index.php', [], [], [
+            'admin_id'   => 8,
+            'admin_name' => 'Sinh Viên Test',
+            'admin_role' => 'student',
+        ]);
+        $studentHtml = $studentRes['stdout'];
+
+        $hiddenForStudents = [
+            'Lịch sử &amp; Độ ổn định',
+            'data-feature-id="uptime-history"',
+            'Chỉ huy sự cố',
+            'data-feature-id="admin-commander"',
+            'Khu vực Quản trị',
+        ];
+        foreach ($hiddenForStudents as $token) {
+            $this->assertFalse(
+                str_contains($studentHtml, $token),
+                "Trang hiển thị của Sinh viên không được chứa mục: {$token}"
+            );
+        }
+
+        $visibleForStudents = [
+            'Trạng thái tức thời',
+            'Lịch bảo trì',
+            'Thông báo &amp; Đăng ký',
+            'Báo cáo sự cố',
+        ];
+        foreach ($visibleForStudents as $token) {
+            $this->assertStringContainsString($token, $studentHtml);
+        }
+
+        $adminRes = $this->callEndpoint('index.php', [], [], [
+            'admin_id'   => 1,
+            'admin_name' => 'Admin User',
+            'admin_role' => 'admin',
+        ]);
+        $adminHtml = $adminRes['stdout'];
+        $this->assertStringContainsString('Lịch sử &amp; Độ ổn định', $adminHtml);
+        $this->assertStringContainsString('Chỉ huy sự cố', $adminHtml);
+        $this->assertStringContainsString('Khu vực Quản trị', $adminHtml);
+    }
 }

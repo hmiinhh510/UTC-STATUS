@@ -1,0 +1,133 @@
+<?php
+declare(strict_types=1);
+
+namespace Tests\Unit;
+
+use Tests\TestCase;
+
+class AuthOtpTest extends TestCase {
+    protected bool $useTransaction = true;
+
+    public function setUp(): void {
+        parent::setUp();
+        require_once __DIR__ . '/../../config/auth_otp.php';
+        require_once __DIR__ . '/../../config/smtp_mailer.php';
+    }
+
+    public function testGenerateSixDigitOtpAndMaskEmailAddress(): void {
+        for ($i = 0; $i < 10; $i++) {
+            $otp = generateSixDigitOtp();
+            $this->assertSame(6, strlen($otp));
+            $this->assertSame(1, preg_match('/^\d{6}$/', $otp));
+        }
+
+        $masked = maskEmailAddress('nguyenvana@gmail.com');
+        $this->assertTrue(str_ends_with($masked, '@gmail.com'));
+        $this->assertTrue(str_contains($masked, '*'));
+        $this->assertFalse(str_contains($masked, 'nguyenvana'));
+
+        $this->assertSame('a*@uth.edu.vn', maskEmailAddress('ab@uth.edu.vn'));
+    }
+
+    public function testCreateAndVerifyStudentOtpConsumesChallengeOnce(): void {
+        $email = 'otp-unit-' . bin2hex(random_bytes(5)) . '@gmail.com';
+        $challenge = createAuthOtpChallenge(
+            $this->pdo,
+            'student_register',
+            $email,
+            null,
+            ['username' => 'svtest01', 'full_name' => 'Sinh Vien Test'],
+            '127.0.0.1'
+        );
+
+        $this->assertGreaterThanOrEqual(1, $challenge['id']);
+        $this->assertSame(1, preg_match('/^\d{6}$/', $challenge['otp']));
+
+        $firstVerify = verifyAuthOtpChallenge(
+            $this->pdo,
+            $challenge['id'],
+            'student_register',
+            $email,
+            $challenge['otp']
+        );
+        $this->assertTrue($firstVerify['ok']);
+        $this->assertNull($firstVerify['error']);
+        $this->assertSame('svtest01', $firstVerify['payload']['username'] ?? null);
+
+        // OTP chỉ dùng được đúng 1 lần
+        $secondVerify = verifyAuthOtpChallenge(
+            $this->pdo,
+            $challenge['id'],
+            'student_register',
+            $email,
+            $challenge['otp']
+        );
+        $this->assertFalse($secondVerify['ok']);
+        $this->assertTrue($secondVerify['locked']);
+    }
+
+    public function testVerifyAuthOtpLocksChallengeAfterFiveWrongAttempts(): void {
+        $email = 'otp-lock-' . bin2hex(random_bytes(5)) . '@gmail.com';
+        $challenge = createAuthOtpChallenge($this->pdo, 'student_login', $email, null, [], '127.0.0.1');
+        $wrongOtp = $challenge['otp'] === '000000' ? '111111' : '000000';
+
+        for ($i = 1; $i < AUTH_OTP_MAX_ATTEMPTS; $i++) {
+            $res = verifyAuthOtpChallenge($this->pdo, $challenge['id'], 'student_login', $email, $wrongOtp);
+            $this->assertFalse($res['ok']);
+            $this->assertFalse($res['locked']);
+            $this->assertSame(AUTH_OTP_MAX_ATTEMPTS - $i, $res['remaining_attempts']);
+        }
+
+        $fifth = verifyAuthOtpChallenge($this->pdo, $challenge['id'], 'student_login', $email, $wrongOtp);
+        $this->assertFalse($fifth['ok']);
+        $this->assertTrue($fifth['locked']);
+        $this->assertSame(0, $fifth['remaining_attempts']);
+
+        // Sau khi khóa, kể cả nhập đúng OTP vẫn bị từ chối
+        $afterLock = verifyAuthOtpChallenge($this->pdo, $challenge['id'], 'student_login', $email, $challenge['otp']);
+        $this->assertFalse($afterLock['ok']);
+        $this->assertTrue($afterLock['locked']);
+    }
+
+    public function testOtpResendCooldownReflectsRecentChallenge(): void {
+        $email = 'otp-cool-' . bin2hex(random_bytes(5)) . '@gmail.com';
+        $this->assertSame(0, getOtpResendCooldownRemaining($this->pdo, 'student_login', $email));
+
+        $challenge = createAuthOtpChallenge($this->pdo, 'student_login', $email, null, [], '127.0.0.1');
+        $remaining = getOtpResendCooldownRemaining($this->pdo, 'student_login', $email);
+        $this->assertGreaterThanOrEqual(50, $remaining);
+
+        // Giả lập đã trôi qua hơn 60 giây
+        $this->pdo->prepare('UPDATE auth_otps SET created_at = DATE_SUB(NOW(), INTERVAL 65 SECOND) WHERE id = :id')
+            ->execute([':id' => $challenge['id']]);
+        $this->assertSame(0, getOtpResendCooldownRemaining($this->pdo, 'student_login', $email));
+    }
+
+    public function testSendStudentOtpEmailDryRunBuildsValidContent(): void {
+        $loginMail = sendStudentOtpEmail(
+            'sv.demo@gmail.com',
+            'Nguyễn Văn A',
+            '739204',
+            'student_login',
+            5,
+            ['dry_run' => true]
+        );
+        $this->assertTrue($loginMail['ok']);
+        $this->assertSame('dry_run', $loginMail['transport']);
+        $this->assertTrue(str_contains($loginMail['subject'], 'đăng nhập'));
+        $this->assertTrue(str_contains($loginMail['html'], '739204'));
+        $this->assertTrue(str_contains($loginMail['text'], '739204'));
+
+        $regMail = sendStudentOtpEmail(
+            'sv.demo@gmail.com',
+            'Nguyễn Văn A',
+            '582910',
+            'student_register',
+            5,
+            ['dry_run' => true]
+        );
+        $this->assertTrue($regMail['ok']);
+        $this->assertTrue(str_contains($regMail['subject'], 'đăng ký'));
+        $this->assertTrue(str_contains($regMail['html'], '582910'));
+    }
+}

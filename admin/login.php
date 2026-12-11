@@ -175,11 +175,14 @@ if (empty($_SESSION['csrf_token'])) {
 $csrfToken = $_SESSION['csrf_token'];
 
 // ── Active Tab & Step Setup ───────────────────────────────────
-$activeTab = $activeTab ?? ($_GET['tab'] ?? (!empty($_SESSION['pending_student_register_otp']) ? 'register' : 'login'));
+$defaultPendingTab = !empty($_SESSION['pending_student_register_otp'])
+    ? 'register'
+    : (!empty($_SESSION['pending_password_reset_otp']) ? 'forgot' : 'login');
+$activeTab = $activeTab ?? ($_GET['tab'] ?? $defaultPendingTab);
 if (!in_array($activeTab, ['login', 'register', 'forgot'], true)) {
     $activeTab = 'login';
 }
-$forgotStep = (int) ($_GET['step'] ?? (!empty($_SESSION['reset_email']) ? 2 : 1));
+$forgotStep = (int) ($_GET['step'] ?? (!empty($_SESSION['pending_password_reset_otp']) ? 2 : 1));
 if ($forgotStep !== 1 && $forgotStep !== 2) {
     $forgotStep = 1;
 }
@@ -789,7 +792,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     // ==========================================================
-    // ACTION: FORGOT PASSWORD - XÁC MINH SINH VIÊN & GỬI YÊU CẦU ĐẾN ADMIN CẤP MẬT KHẨU
+    // ACTION: FORGOT PASSWORD STEP 1 - GỬI MÃ OTP QUA EMAIL
     // ==========================================================
     if ($action === 'forgot_request') {
         $username = trim($_POST['username'] ?? '');
@@ -802,96 +805,99 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         try {
-            // Xác thực thông tin sinh viên: Cả Username VÀ Email cùng khớp với tài khoản
-            $stmt = $pdo->prepare('SELECT id, username, full_name, email, role, status FROM users WHERE username = :u AND email = :e LIMIT 1');
+            $stmt = $pdo->prepare(
+                'SELECT id, username, full_name, email, role, status
+                 FROM users
+                 WHERE username = :u AND email = :e
+                 LIMIT 1'
+            );
             $stmt->execute([':u' => $username, ':e' => $email]);
             $user = $stmt->fetch();
 
             if (!$user) {
-                // Nhập sai thông tin sinh viên
-                setFlash('danger', 'Thông tin xác minh không chính xác: Tên đăng nhập (Mã SV) hoặc Email không khớp với bất kỳ tài khoản sinh viên nào trong hệ thống. Vui lòng kiểm tra lại!');
+                setFlash('danger', 'Thông tin xác minh không chính xác: Tên đăng nhập (Mã SV) và Email không khớp với tài khoản nào trong hệ thống.');
                 header('Location: login.php?tab=forgot');
                 exit;
             }
 
-            // Đúng thông tin sinh viên!
-            // 1. Kiểm tra xem Admin đã duyệt cấp mật khẩu mới gần đây chưa
-            $reqStmt = $pdo->prepare(
-                'SELECT * FROM password_reset_requests 
-                 WHERE user_id = :uid 
-                 ORDER BY id DESC 
-                 LIMIT 1'
+            if (($user['status'] ?? 'active') === 'locked') {
+                setFlash('danger', 'Tài khoản của bạn đang bị khóa bởi Quản trị viên hệ thống. Vui lòng liên hệ Admin để được hỗ trợ.');
+                header('Location: login.php?tab=forgot');
+                exit;
+            }
+
+            $displayName = !empty($user['full_name']) ? (string) $user['full_name'] : (string) $user['username'];
+            $clientIp    = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
+            $challenge   = createAuthOtpChallenge(
+                $pdo,
+                'password_reset',
+                (string) $user['email'],
+                (int) $user['id'],
+                ['username' => (string) $user['username']],
+                $clientIp
             );
-            $reqStmt->execute([':uid' => $user['id']]);
-            $latestReq = $reqStmt->fetch();
 
-            if ($latestReq && $latestReq['status'] === 'completed' && !empty($latestReq['new_password_temp'])) {
-                // Admin đã phê duyệt cấp mật khẩu mới
-                $_SESSION['approved_reset'] = [
-                    'username'     => $user['username'],
-                    'full_name'    => $user['full_name'],
-                    'new_password' => $latestReq['new_password_temp'],
-                    'processed_at' => $latestReq['processed_at']
-                ];
-                setFlash('success', "Xác minh thành công! Quản trị viên (Admin) đã cấp mật khẩu mới cho tài khoản của bạn.");
-                header('Location: login.php?tab=forgot');
-                exit;
-            }
-
-            if ($latestReq && $latestReq['status'] === 'pending') {
-                
-                setFlash('warning', "Thông tin sinh viên chính xác! Yêu cầu cấp lại mật khẩu của bạn (gửi lúc " . date('d/m/Y H:i', strtotime($latestReq['created_at'])) . ") đang chờ Quản trị viên (Admin) phê duyệt. Vui lòng liên hệ Admin để nhận mật khẩu mới.");
-                header('Location: login.php?tab=forgot');
-                exit;
-            }
-            $insReq = $pdo->prepare(
-                'INSERT INTO password_reset_requests (user_id, username, full_name, email, status, created_at)
-                 VALUES (:uid, :u, :fn, :e, "pending", NOW())'
+            $mailRes = sendStudentOtpEmail(
+                (string) $user['email'],
+                $displayName,
+                $challenge['otp'],
+                'password_reset',
+                (int) ceil(AUTH_OTP_TTL_SECONDS / 60)
             );
-            $insReq->execute([
-                ':uid' => $user['id'],
-                ':u'   => $user['username'],
-                ':fn'  => $user['full_name'] ?: $user['username'],
-                ':e'   => $user['email']
-            ]);
 
+            if (!$mailRes['ok']) {
+                invalidateAuthOtpChallenge($pdo, $challenge['id']);
+                setFlash('danger', 'Không thể gửi mã OTP đặt lại mật khẩu lúc này: ' . ($mailRes['error'] ?: 'Lỗi SMTP.'));
+                header('Location: login.php?tab=forgot');
+                exit;
+            }
+
+            $_SESSION['pending_password_reset_otp'] = [
+                'challenge_id' => $challenge['id'],
+                'user_id'      => (int) $user['id'],
+                'username'     => (string) $user['username'],
+                'full_name'    => $displayName,
+                'email'        => $challenge['email'],
+                'transport'    => $mailRes['transport'],
+            ];
+
+            $maskedEmail = maskEmailAddress($challenge['email']);
             logAuthAction(
                 $pdo,
                 (int) $user['id'],
-                $user['username'],
-                'forgot_request_admin',
-                "Sinh viên {$user['full_name']} ({$user['username']}) gửi yêu cầu Admin cấp lại mật khẩu"
+                (string) $user['username'],
+                'password_reset_otp_sent',
+                "Đã gửi mã OTP đặt lại mật khẩu tới {$maskedEmail} qua {$mailRes['transport']}"
             );
 
-            setFlash('success', "Thông tin sinh viên chính xác! Yêu cầu cấp lại mật khẩu cho tài khoản <strong>" . htmlspecialchars($user['full_name'] ?: $user['username']) . " (" . htmlspecialchars($user['username']) . ")</strong> đã được gửi thành công đến Quản trị viên (Admin). Admin sẽ kiểm tra và cấp mật khẩu mới cho bạn.");
-            header('Location: login.php?tab=forgot');
+            setFlash('info', buildOtpSentFlashMessage($mailRes['transport'], $maskedEmail, 'đặt lại mật khẩu mới'));
+            header('Location: login.php?tab=forgot&step=2');
             exit;
-
         } catch (Throwable $e) {
             error_log('[Forgot Request Error] ' . $e->getMessage());
-            setFlash('danger', 'Có lỗi xảy ra khi gửi yêu cầu đến quản trị viên. Vui lòng thử lại sau.');
+            setFlash('danger', 'Có lỗi xảy ra khi gửi OTP đặt lại mật khẩu. Vui lòng thử lại sau.');
             header('Location: login.php?tab=forgot');
             exit;
         }
     }
 
     // ==========================================================
-    // -  ACTION: FORGOT STEP 2 - VERIFY OTP & RESET PASSWORD -
-    
+    // ACTION: FORGOT PASSWORD STEP 2 - XÁC THỰC OTP & ĐẶT LẠI MẬT KHẨU
+    // ==========================================================
     if ($action === 'forgot_reset') {
-        $username        = trim($_POST['username'] ?? '');
-        $email           = trim($_POST['email'] ?? '');
-        $otp             = trim($_POST['otp'] ?? '');
-        $newPassword     = $_POST['new_password'] ?? '';
-        $newPassConfirm  = $_POST['new_password_confirm'] ?? '';
-
-        if ($username === '' || $email === '' || !preg_match('/^\d{6}$/', $otp) || $newPassword === '') {
-            setFlash('danger', 'Vui lòng nhập đầy đủ thông tin xác nhận và mật khẩu mới.');
-            header('Location: login.php?tab=forgot&step=2');
+        $pending = $_SESSION['pending_password_reset_otp'] ?? null;
+        if (!is_array($pending) || empty($pending['challenge_id']) || empty($pending['email']) || empty($pending['user_id'])) {
+            unset($_SESSION['pending_password_reset_otp']);
+            setFlash('danger', 'Phiên đặt lại mật khẩu qua OTP đã hết hạn. Vui lòng yêu cầu mã mới.');
+            header('Location: login.php?tab=forgot');
             exit;
         }
 
-        if (strlen($newPassword) < 6) {
+        $otpCode        = trim($_POST['otp_code'] ?? ($_POST['otp'] ?? ''));
+        $newPassword    = $_POST['new_password'] ?? '';
+        $newPassConfirm = $_POST['new_password_confirm'] ?? '';
+
+        if ($newPassword === '' || strlen($newPassword) < 6) {
             setFlash('danger', 'Mật khẩu mới phải có tối thiểu 6 ký tự.');
             header('Location: login.php?tab=forgot&step=2');
             exit;
@@ -904,9 +910,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         try {
-            $userIdStmt = $pdo->prepare('SELECT id FROM users WHERE username = :username AND email = :email LIMIT 1');
-            $userIdStmt->execute([':username' => $username, ':email' => $email]);
-            $userId = $userIdStmt->fetchColumn();
+            $verifyRes = verifyAuthOtpChallenge(
+                $pdo,
+                (int) $pending['challenge_id'],
+                'password_reset',
+                (string) $pending['email'],
+                $otpCode
+            );
+
+            if (!$verifyRes['ok']) {
+                logAuthAction(
+                    $pdo,
+                    (int) $pending['user_id'],
+                    (string) ($pending['username'] ?? 'unknown'),
+                    'password_reset_otp_failed',
+                    (string) ($verifyRes['error'] ?? 'Xác thực OTP đặt lại mật khẩu thất bại')
+                );
+                setFlash('danger', (string) $verifyRes['error']);
+                header('Location: login.php?tab=forgot&step=2');
+                exit;
+            }
 
             $upStmt = $pdo->prepare(
                 'UPDATE users
@@ -914,36 +937,39 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                      reset_token = NULL,
                      reset_expires_at = NULL,
                      remember_token = NULL
-                 WHERE username = :username
-                   AND email = :email
-                   AND reset_token = :token
-                   AND reset_expires_at >= NOW()'
+                 WHERE id = :id AND status = "active"'
             );
             $upStmt->execute([
                 ':password' => password_hash($newPassword, PASSWORD_DEFAULT),
-                ':username' => $username,
-                ':email' => $email,
-                ':token' => hash('sha256', $otp),
+                ':id'       => (int) $pending['user_id'],
             ]);
 
-            if ($upStmt->rowCount() === 1) {
-
-                logAuthAction(
-                    $pdo,
-                    $userId === false ? null : (int) $userId,
-                    $username,
-                    'password_reset',
-                    "Khôi phục và đặt lại mật khẩu mới thành công qua mã OTP"
-                );
-
-                setFlash('success', 'Mật khẩu đã được đặt lại thành công! Bạn có thể đăng nhập ngay bằng mật khẩu mới.');
-                header('Location: login.php?tab=login');
-                exit;
-            } else {
-                setFlash('danger', 'Mã xác thực OTP không chính xác hoặc đã hết thời hạn hiệu lực (15 phút). Vui lòng thử lại hoặc yêu cầu mã mới.');
-                header('Location: login.php?tab=forgot&step=2');
+            if ($upStmt->rowCount() !== 1) {
+                unset($_SESSION['pending_password_reset_otp']);
+                setFlash('danger', 'Không thể cập nhật mật khẩu vì tài khoản không tồn tại hoặc đã bị khóa.');
+                header('Location: login.php?tab=forgot');
                 exit;
             }
+
+            $clientIp = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
+            clearFailedLoginAttempts($pdo, (string) $pending['username'], $clientIp);
+            clearFailedLoginAttempts($pdo, (string) $pending['email'], $clientIp);
+
+            $userIdForLog   = (int) $pending['user_id'];
+            $usernameForLog = (string) ($pending['username'] ?? '');
+            unset($_SESSION['pending_password_reset_otp']);
+
+            logAuthAction(
+                $pdo,
+                $userIdForLog,
+                $usernameForLog,
+                'password_reset',
+                'Khôi phục và đặt lại mật khẩu mới thành công qua mã OTP email'
+            );
+
+            setFlash('success', 'Mật khẩu đã được đặt lại thành công! Bạn có thể đăng nhập ngay bằng mật khẩu mới.');
+            header('Location: login.php?tab=login');
+            exit;
         } catch (Throwable $e) {
             error_log('[Forgot Reset Error] ' . $e->getMessage());
             setFlash('danger', 'Lỗi hệ thống khi đặt lại mật khẩu. Vui lòng thử lại sau.');
@@ -951,12 +977,91 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             exit;
         }
     }
+
+    if ($action === 'resend_forgot_otp') {
+        $pending = $_SESSION['pending_password_reset_otp'] ?? null;
+        if (!is_array($pending) || empty($pending['email']) || empty($pending['user_id'])) {
+            unset($_SESSION['pending_password_reset_otp']);
+            setFlash('danger', 'Không tìm thấy phiên khôi phục mật khẩu đang chờ OTP.');
+            header('Location: login.php?tab=forgot');
+            exit;
+        }
+
+        try {
+            $cooldown = getOtpResendCooldownRemaining($pdo, 'password_reset', (string) $pending['email']);
+            if ($cooldown > 0) {
+                setFlash('danger', "Vui lòng đợi {$cooldown} giây trước khi yêu cầu gửi lại mã OTP.");
+                header('Location: login.php?tab=forgot&step=2');
+                exit;
+            }
+
+            $clientIp  = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
+            $challenge = createAuthOtpChallenge(
+                $pdo,
+                'password_reset',
+                (string) $pending['email'],
+                (int) $pending['user_id'],
+                ['username' => (string) ($pending['username'] ?? '')],
+                $clientIp
+            );
+            $mailRes = sendStudentOtpEmail(
+                (string) $pending['email'],
+                (string) ($pending['full_name'] ?? $pending['username'] ?? ''),
+                $challenge['otp'],
+                'password_reset',
+                (int) ceil(AUTH_OTP_TTL_SECONDS / 60)
+            );
+
+            if (!$mailRes['ok']) {
+                invalidateAuthOtpChallenge($pdo, $challenge['id']);
+                setFlash('danger', 'Không thể gửi lại mã OTP: ' . ($mailRes['error'] ?: 'Lỗi SMTP.'));
+                header('Location: login.php?tab=forgot&step=2');
+                exit;
+            }
+
+            $_SESSION['pending_password_reset_otp']['challenge_id'] = $challenge['id'];
+            $_SESSION['pending_password_reset_otp']['transport']    = $mailRes['transport'];
+
+            $maskedEmail = maskEmailAddress($challenge['email']);
+            logAuthAction(
+                $pdo,
+                (int) $pending['user_id'],
+                (string) ($pending['username'] ?? ''),
+                'password_reset_otp_resent',
+                "Đã gửi lại mã OTP đặt lại mật khẩu tới {$maskedEmail} qua {$mailRes['transport']}"
+            );
+
+            setFlash('info', buildOtpSentFlashMessage($mailRes['transport'], $maskedEmail, 'đặt lại mật khẩu mới'));
+            header('Location: login.php?tab=forgot&step=2');
+            exit;
+        } catch (Throwable $e) {
+            error_log('[Resend Forgot OTP Error] ' . $e->getMessage());
+            setFlash('danger', 'Lỗi hệ thống khi gửi lại mã OTP đặt lại mật khẩu.');
+            header('Location: login.php?tab=forgot&step=2');
+            exit;
+        }
+    }
+
+    if ($action === 'cancel_forgot_otp') {
+        $pending = $_SESSION['pending_password_reset_otp'] ?? null;
+        if (is_array($pending) && !empty($pending['challenge_id'])) {
+            try {
+                invalidateAuthOtpChallenge($pdo, (int) $pending['challenge_id']);
+            } catch (Throwable $e) {
+                error_log('[Cancel Forgot OTP Error] ' . $e->getMessage());
+            }
+        }
+        unset($_SESSION['pending_password_reset_otp']);
+        header('Location: login.php?tab=forgot');
+        exit;
+    }
 }
 
 $flash = $_SESSION['flash'] ?? null;
 unset($_SESSION['flash']);
 $pendingLoginOtp    = is_array($_SESSION['pending_student_login_otp'] ?? null) ? $_SESSION['pending_student_login_otp'] : null;
 $pendingRegisterOtp = is_array($_SESSION['pending_student_register_otp'] ?? null) ? $_SESSION['pending_student_register_otp'] : null;
+$pendingForgotOtp   = is_array($_SESSION['pending_password_reset_otp'] ?? null) ? $_SESSION['pending_password_reset_otp'] : null;
 
 ?>
 <!DOCTYPE html>
@@ -1637,7 +1742,7 @@ $pendingRegisterOtp = is_array($_SESSION['pending_student_register_otp'] ?? null
 
           <!-- Email -->
           <div class="mb-3">
-            <label for="reg_email" class="form-label">Địa chỉ Email</label>
+            <label for="reg_email" class="form-label">Địa chỉ Email (nhận mã OTP)</label>
             <div class="input-group">
               <span class="input-group-text"><i class="fa-regular fa-envelope"></i></span>
               <input 
@@ -1645,7 +1750,7 @@ $pendingRegisterOtp = is_array($_SESSION['pending_student_register_otp'] ?? null
                 id="reg_email" 
                 name="email" 
                 class="form-control" 
-                placeholder="masv@student.uth.edu.vn" 
+                placeholder="vd: sinhvien@gmail.com" 
                 required 
                 autocomplete="email"
               />
@@ -1777,17 +1882,114 @@ $pendingRegisterOtp = is_array($_SESSION['pending_student_register_otp'] ?? null
             </a>
           </div>
 
+        <?php elseif (!empty($pendingForgotOtp)): ?>
+          <!-- BƯỚC 2: NHẬP MÃ OTP EMAIL & ĐẶT LẠI MẬT KHẨU MỚI -->
+          <div class="p-3 mb-3 rounded-3 border bg-light-subtle">
+            <div class="d-flex align-items-center gap-2 mb-1 fw-700 text-dark">
+              <i class="fa-solid fa-envelope-circle-check" style="color: var(--auth-brand);"></i>
+              <span>Xác Thực OTP &amp; Đặt Lại Mật Khẩu</span>
+            </div>
+            <div class="small text-muted">
+              Tài khoản: <strong><?= htmlspecialchars((string) ($pendingForgotOtp['username'] ?? '')) ?></strong> &bull;
+              Email nhận mã: <strong><?= htmlspecialchars(maskEmailAddress((string) ($pendingForgotOtp['email'] ?? ''))) ?></strong>
+            </div>
+          </div>
+
+          <form method="POST" action="login.php?tab=forgot&step=2" novalidate id="forgotResetOtpForm">
+            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>" />
+            <input type="hidden" name="action" value="forgot_reset" />
+
+            <div class="mb-3">
+              <label for="forgot_otp_code" class="form-label">Mã OTP 6 chữ số</label>
+              <div class="input-group">
+                <input
+                  type="text"
+                  class="form-control otp-input"
+                  id="forgot_otp_code"
+                  name="otp_code"
+                  inputmode="numeric"
+                  pattern="\d{6}"
+                  maxlength="6"
+                  placeholder="000000"
+                  required
+                  autofocus
+                />
+              </div>
+              <div class="form-text small text-muted mt-1">Mã OTP có hiệu lực trong 5 phút và tối đa 5 lần nhập sai.</div>
+            </div>
+
+            <div class="mb-3">
+              <label for="forgot_new_password" class="form-label">Mật khẩu mới</label>
+              <div class="input-group">
+                <span class="input-group-text"><i class="fa-solid fa-lock"></i></span>
+                <input
+                  type="password"
+                  id="forgot_new_password"
+                  name="new_password"
+                  class="form-control"
+                  placeholder="Tối thiểu 6 ký tự"
+                  required
+                  autocomplete="new-password"
+                />
+                <button type="button" class="btn-toggle-pwd" onclick="togglePasswordVisibility('forgot_new_password', this)" title="Ẩn/Hiện mật khẩu">
+                  <i class="fa-regular fa-eye"></i>
+                </button>
+              </div>
+            </div>
+
+            <div class="mb-4">
+              <label for="forgot_new_password_confirm" class="form-label">Nhập lại mật khẩu mới</label>
+              <div class="input-group">
+                <span class="input-group-text"><i class="fa-solid fa-shield-check"></i></span>
+                <input
+                  type="password"
+                  id="forgot_new_password_confirm"
+                  name="new_password_confirm"
+                  class="form-control"
+                  placeholder="Nhập lại chính xác mật khẩu mới"
+                  required
+                  autocomplete="new-password"
+                />
+                <button type="button" class="btn-toggle-pwd" onclick="togglePasswordVisibility('forgot_new_password_confirm', this)" title="Ẩn/Hiện mật khẩu">
+                  <i class="fa-regular fa-eye"></i>
+                </button>
+              </div>
+            </div>
+
+            <button type="submit" class="btn-auth-submit mb-2">
+              <i class="fa-solid fa-key"></i>
+              <span>Xác nhận OTP &amp; Đặt lại mật khẩu</span>
+            </button>
+          </form>
+
+          <div class="d-flex justify-content-between align-items-center mt-2 gap-2">
+            <form method="POST" action="login.php?tab=forgot&step=2" class="m-0">
+              <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>" />
+              <input type="hidden" name="action" value="resend_forgot_otp" />
+              <button type="submit" class="btn btn-sm btn-outline-secondary">
+                <i class="fa-solid fa-paper-plane me-1"></i>Gửi lại mã OTP
+              </button>
+            </form>
+            <form method="POST" action="login.php?tab=forgot" class="m-0">
+              <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>" />
+              <input type="hidden" name="action" value="cancel_forgot_otp" />
+              <button type="submit" class="btn btn-sm btn-link text-decoration-none text-muted">
+                <i class="fa-solid fa-arrow-left me-1"></i>Nhập lại tài khoản
+              </button>
+            </form>
+          </div>
+
         <?php else: ?>
-          <!-- FORM: XÁC MINH THÔNG TIN SINH VIÊN ĐỂ ADMIN CẤP MẬT KHẨU -->
+          <!-- FORM: XÁC MINH THÔNG TIN & GỬI MÃ OTP QUA EMAIL -->
           <div class="text-center mb-3">
-            <h6 class="fw-700 text-secondary mb-1">Quên Mật Khẩu &amp; Yêu Cầu Cấp Lại</h6>
-            <p class="text-muted small">Nhập chính xác thông tin sinh viên để gửi yêu cầu đến Quản trị viên cấp lại mật khẩu.</p>
+            <h6 class="fw-700 text-secondary mb-1">Quên Mật Khẩu &amp; Khôi Phục Qua Email OTP</h6>
+            <p class="text-muted small">Nhập Tên đăng nhập và Email đã đăng ký để nhận mã OTP 6 chữ số đặt lại mật khẩu.</p>
           </div>
 
           <div class="p-2-5 mb-3 rounded bg-light border small text-secondary d-flex align-items-center gap-2">
             <i class="fa-solid fa-circle-info text-teal fs-6 flex-shrink-0"></i>
             <div>
-              Hệ thống sẽ xác minh <strong>Mã SV</strong> và <strong>Email</strong>. Nếu trùng khớp, Admin sẽ trực tiếp tạo mật khẩu mới cho bạn.
+              Hệ thống sẽ kiểm tra <strong>Tên đăng nhập / Mã SV</strong> và gửi mã xác thực <strong>OTP</strong> tới địa chỉ Gmail bạn đã đăng ký.
             </div>
           </div>
 
@@ -1814,7 +2016,7 @@ $pendingRegisterOtp = is_array($_SESSION['pending_student_register_otp'] ?? null
 
             <!-- Email -->
             <div class="mb-4">
-              <label for="forgot_email" class="form-label">Địa chỉ Email sinh viên đã đăng ký <span class="text-danger">*</span></label>
+              <label for="forgot_email" class="form-label">Địa chỉ Email đã đăng ký <span class="text-danger">*</span></label>
               <div class="input-group">
                 <span class="input-group-text"><i class="fa-regular fa-envelope"></i></span>
                 <input 
@@ -1822,7 +2024,7 @@ $pendingRegisterOtp = is_array($_SESSION['pending_student_register_otp'] ?? null
                   id="forgot_email" 
                   name="email" 
                   class="form-control" 
-                  placeholder="sinhvien@student.uth.edu.vn" 
+                  placeholder="vd: sinhvien@gmail.com" 
                   required 
                 />
               </div>
@@ -1830,7 +2032,7 @@ $pendingRegisterOtp = is_array($_SESSION['pending_student_register_otp'] ?? null
 
             <button type="submit" class="btn-auth-submit">
               <i class="fa-solid fa-paper-plane"></i>
-              <span>Xác Minh &amp; Yêu Cầu Admin Cấp Mật Khẩu</span>
+              <span>Gửi Mã OTP Đặt Lại Mật Khẩu</span>
             </button>
 
             <div class="text-center mt-3">

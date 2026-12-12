@@ -292,6 +292,81 @@ function sendEmailViaSmtp(
 }
 
 /**
+ * Gửi email qua HTTPS webhook relay (dự phòng khi hosting cloud chặn cổng SMTP 587/465).
+ *
+ * @return array{ok:bool, error:?string}
+ */
+function sendEmailViaHttpRelay(
+    string $toEmail,
+    string $toName,
+    string $subject,
+    string $htmlBody,
+    string $textBody,
+    string $webhookUrl,
+    string $secret = ''
+): array {
+    $toEmail    = sanitizeMailHeaderValue($toEmail);
+    $toName     = sanitizeMailHeaderValue($toName);
+    $subject    = sanitizeMailHeaderValue($subject);
+    $webhookUrl = trim($webhookUrl);
+
+    if (!filter_var($toEmail, FILTER_VALIDATE_EMAIL)) {
+        return ['ok' => false, 'error' => 'Địa chỉ email người nhận không hợp lệ.'];
+    }
+    if (!filter_var($webhookUrl, FILTER_VALIDATE_URL) || stripos($webhookUrl, 'https://') !== 0) {
+        return ['ok' => false, 'error' => 'URL webhook relay phải dùng giao thức HTTPS hợp lệ.'];
+    }
+
+    $payload = json_encode([
+        'to_email' => $toEmail,
+        'to_name'  => $toName,
+        'subject'  => $subject,
+        'html'     => $htmlBody,
+        'text'     => $textBody,
+        'secret'   => $secret,
+    ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+
+    if ($payload === false) {
+        return ['ok' => false, 'error' => 'Không thể mã hóa dữ liệu email JSON.'];
+    }
+
+    if (function_exists('curl_init')) {
+        $ch = curl_init($webhookUrl);
+        curl_setopt_array($ch, [
+            CURLOPT_POST           => true,
+            CURLOPT_POSTFIELDS     => $payload,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_FOLLOWLOCATION => true,
+            CURLOPT_TIMEOUT        => 15,
+            CURLOPT_HTTPHEADER     => ['Content-Type: application/json; charset=UTF-8'],
+        ]);
+        $respBody = curl_exec($ch);
+        $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $curlErr  = curl_error($ch);
+        curl_close($ch);
+
+        if ($respBody === false || $httpCode < 200 || $httpCode >= 300) {
+            return ['ok' => false, 'error' => $curlErr !== '' ? $curlErr : "HTTP relay lỗi mã {$httpCode}"];
+        }
+        return ['ok' => true, 'error' => null];
+    }
+
+    $ctx = stream_context_create([
+        'http' => [
+            'method'  => 'POST',
+            'header'  => "Content-Type: application/json; charset=UTF-8\r\n",
+            'content' => $payload,
+            'timeout' => 15,
+        ],
+    ]);
+    $raw = @file_get_contents($webhookUrl, false, $ctx);
+    if ($raw === false) {
+        return ['ok' => false, 'error' => 'Không thể gửi yêu cầu tới HTTPS mail relay.'];
+    }
+    return ['ok' => true, 'error' => null];
+}
+
+/**
  * Tạo nội dung email OTP và gửi cho sinh viên (SMTP Gmail nếu đã cấu hình,
  * hoặc fallback sang `storage/otp_mail.log` khi chưa thiết lập App Password).
  *
@@ -381,6 +456,27 @@ HTML;
     }
 
     $disableSmtp = (getenv('UTH_MAIL_DISABLE_SMTP') === '1');
+    $webhookUrl  = trim((string) (getenv('UTH_MAIL_WEBHOOK_URL') ?: ''));
+    if (!$disableSmtp && $webhookUrl !== '') {
+        $relayResult = sendEmailViaHttpRelay(
+            $toEmail,
+            $displayName,
+            $subject,
+            $htmlBody,
+            $textBody,
+            $webhookUrl,
+            (string) (getenv('UTH_MAIL_WEBHOOK_SECRET') ?: '')
+        );
+        return [
+            'ok'        => $relayResult['ok'],
+            'transport' => 'http_relay',
+            'subject'   => $subject,
+            'html'      => $htmlBody,
+            'text'      => $textBody,
+            'error'     => $relayResult['error'],
+        ];
+    }
+
     $smtpConfig  = loadSmtpMailConfig(is_array($options['smtp_config'] ?? null) ? $options['smtp_config'] : null);
     if (!$disableSmtp && isSmtpConfigured($smtpConfig)) {
         $smtpResult = sendEmailViaSmtp($toEmail, $displayName, $subject, $htmlBody, $textBody, $smtpConfig);

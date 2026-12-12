@@ -1,0 +1,10 @@
+.git
+.gitignore
+.vscode
+.idea
+scratch
+tests
+storage/*.log
+config/mail_config.local.php
+*.docx
+*.bat

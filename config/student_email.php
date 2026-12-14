@@ -5,7 +5,7 @@
  *
  * Quy tắc cấu trúc email sinh viên UTH:
  *   <tên><chữ cái đầu của họ và tên đệm><4 số cuối MSSV>@ut.edu.vn
- *   Ví dụ: Nguyễn Minh Hiển, MSSV 2251121311 => hiennm1311@ut.edu.vn
+ *   Ví dụ: Nguyễn Văn An, MSSV 2251120123 => annv0123@ut.edu.vn
  */
 
 declare(strict_types=1);
@@ -56,7 +56,7 @@ function normalizeVietnameseToAscii(string $text): string
 /**
  * Sinh danh sách tiền tố hợp lệ (phần chữ trước 4 số cuối MSSV) từ Họ và Tên.
  *
- * @return string[] Tiền tố đầu tiên là tiền tố chuẩn đầy đủ (ví dụ: hiennm).
+ * @return string[] Tiền tố đầu tiên là tiền tố chuẩn đầy đủ (ví dụ: annv).
  */
 function buildUthEmailPrefixes(string $fullName): array
 {
@@ -124,7 +124,7 @@ function validateUthStudentEmail(string $email, string $fullName = '', string $u
     $normalized = strtolower(trim($email));
     $suggested  = suggestUthStudentEmail($fullName, $username);
 
-    $formatError = 'Email đăng ký phải là email sinh viên UTH có cấu trúc <tên><chữ cái đầu họ đệm><4 số cuối MSSV>@ut.edu.vn (Ví dụ: hiennm1311@ut.edu.vn).';
+    $formatError = 'Email đăng ký phải là email sinh viên UTH có cấu trúc <tên><chữ cái đầu họ đệm><4 số cuối MSSV>@ut.edu.vn (Ví dụ: annv0123@ut.edu.vn).';
 
     if (!filter_var($normalized, FILTER_VALIDATE_EMAIL) || !preg_match('/^([a-z]{2,40})(\d{4})@ut\.edu\.vn$/', $normalized, $matches)) {
         return [

@@ -17,7 +17,7 @@ class StudentOtpAuthTest extends TestCase {
     public function testStudentRegistrationRequiresOtpBeforeCreatingUser(): void {
         $rand4    = sprintf('%04d', random_int(1000, 9999));
         $username = '225112' . $rand4;
-        $email    = "hiennm{$rand4}@ut.edu.vn";
+        $email    = "annv{$rand4}@ut.edu.vn";
         $csrf     = bin2hex(random_bytes(32));
 
         try {
@@ -28,7 +28,7 @@ class StudentOtpAuthTest extends TestCase {
                 [
                     'csrf_token'       => $csrf,
                     'action'           => 'register',
-                    'full_name'        => 'Nguyễn Minh Hiển',
+                    'full_name'        => 'Nguyễn Văn An',
                     'username'         => $username,
                     'email'            => $email,
                     'password'         => 'StudentOtp@123',
@@ -69,7 +69,7 @@ class StudentOtpAuthTest extends TestCase {
                     'pending_student_register_otp' => [
                         'challenge_id' => $challengeId,
                         'username'     => $username,
-                        'full_name'    => 'Nguyễn Minh Hiển',
+                        'full_name'    => 'Nguyễn Văn An',
                         'email'        => $email,
                         'transport'    => 'log',
                     ],
@@ -326,7 +326,7 @@ class StudentOtpAuthTest extends TestCase {
                 [
                     'csrf_token'       => $csrf,
                     'action'           => 'register',
-                    'full_name'        => 'Nguyễn Minh Hiển',
+                    'full_name'        => 'Nguyễn Văn An',
                     'username'         => $username,
                     'email'            => $badEmail,
                     'password'         => 'StudentOtp@123',

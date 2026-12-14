@@ -165,24 +165,24 @@ class AuthOtpTest extends TestCase {
     }
 
     public function testUthStudentEmailSuggestionAndValidation(): void {
-        $this->assertSame('hiennm1311@ut.edu.vn', suggestUthStudentEmail('Nguyễn Minh Hiển', '2251121311'));
+        $this->assertSame('annv0123@ut.edu.vn', suggestUthStudentEmail('Nguyễn Văn An', '2251120123'));
         $this->assertSame('baodq0789@ut.edu.vn', suggestUthStudentEmail('Đặng Quốc Bảo', '054205000789'));
         $this->assertSame('thuntm2345@ut.edu.vn', suggestUthStudentEmail('Nguyễn Thị Minh Thư', '2251122345'));
 
-        $valid = validateUthStudentEmail('hiennm1311@ut.edu.vn', 'Nguyễn Minh Hiển', '2251121311');
+        $valid = validateUthStudentEmail('annv0123@ut.edu.vn', 'Nguyễn Văn An', '2251120123');
         $this->assertTrue($valid['ok']);
         $this->assertNull($valid['error']);
 
-        $wrongDomain = validateUthStudentEmail('hiennm1311@gmail.com', 'Nguyễn Minh Hiển', '2251121311');
+        $wrongDomain = validateUthStudentEmail('annv0123@gmail.com', 'Nguyễn Văn An', '2251120123');
         $this->assertFalse($wrongDomain['ok']);
 
-        $missingDigits = validateUthStudentEmail('hiennm@ut.edu.vn', 'Nguyễn Minh Hiển', '2251121311');
+        $missingDigits = validateUthStudentEmail('annv@ut.edu.vn', 'Nguyễn Văn An', '2251120123');
         $this->assertFalse($missingDigits['ok']);
 
-        $mismatchName = validateUthStudentEmail('ann1311@ut.edu.vn', 'Nguyễn Minh Hiển', '2251121311');
+        $mismatchName = validateUthStudentEmail('binhnt0123@ut.edu.vn', 'Nguyễn Văn An', '2251120123');
         $this->assertFalse($mismatchName['ok']);
 
-        $mismatchDigits = validateUthStudentEmail('hiennm9999@ut.edu.vn', 'Nguyễn Minh Hiển', '2251121311');
+        $mismatchDigits = validateUthStudentEmail('annv9999@ut.edu.vn', 'Nguyễn Văn An', '2251120123');
         $this->assertFalse($mismatchDigits['ok']);
     }
 }

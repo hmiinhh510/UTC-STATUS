@@ -15,9 +15,9 @@ class StudentOtpAuthTest extends TestCase {
     }
 
     public function testStudentRegistrationRequiresOtpBeforeCreatingUser(): void {
-        $suffix   = bin2hex(random_bytes(5));
-        $username = 'sv_otp_' . $suffix;
-        $email    = "sv.otp.{$suffix}@gmail.com";
+        $rand4    = sprintf('%04d', random_int(1000, 9999));
+        $username = '225112' . $rand4;
+        $email    = "hiennm{$rand4}@ut.edu.vn";
         $csrf     = bin2hex(random_bytes(32));
 
         try {
@@ -28,7 +28,7 @@ class StudentOtpAuthTest extends TestCase {
                 [
                     'csrf_token'       => $csrf,
                     'action'           => 'register',
-                    'full_name'        => 'Sinh Viên OTP Test',
+                    'full_name'        => 'Nguyễn Minh Hiển',
                     'username'         => $username,
                     'email'            => $email,
                     'password'         => 'StudentOtp@123',
@@ -69,7 +69,7 @@ class StudentOtpAuthTest extends TestCase {
                     'pending_student_register_otp' => [
                         'challenge_id' => $challengeId,
                         'username'     => $username,
-                        'full_name'    => 'Sinh Viên OTP Test',
+                        'full_name'    => 'Nguyễn Minh Hiển',
                         'email'        => $email,
                         'transport'    => 'log',
                     ],
@@ -310,6 +310,42 @@ class StudentOtpAuthTest extends TestCase {
                     ':h2' => loginRateLimitHash($studentMail),
                 ]);
             $this->pdo->prepare('DELETE FROM users WHERE id = :id')->execute([':id' => $studentId]);
+        }
+    }
+
+    public function testStudentRegistrationRejectsInvalidStudentEmailFormat(): void {
+        $rand4    = sprintf('%04d', random_int(1000, 9999));
+        $username = '225199' . $rand4;
+        $badEmail = "invalid{$rand4}@gmail.com";
+        $csrf     = bin2hex(random_bytes(32));
+
+        try {
+            $this->callEndpoint(
+                'admin/login.php',
+                [],
+                [
+                    'csrf_token'       => $csrf,
+                    'action'           => 'register',
+                    'full_name'        => 'Nguyễn Minh Hiển',
+                    'username'         => $username,
+                    'email'            => $badEmail,
+                    'password'         => 'StudentOtp@123',
+                    'password_confirm' => 'StudentOtp@123',
+                ],
+                ['csrf_token' => $csrf],
+                'POST'
+            );
+
+            $otpCountStmt = $this->pdo->prepare('SELECT COUNT(*) FROM auth_otps WHERE email = :e');
+            $otpCountStmt->execute([':e' => $badEmail]);
+            $this->assertSame(0, (int) $otpCountStmt->fetchColumn(), 'Không được tạo OTP khi email sai cấu trúc @ut.edu.vn.');
+
+            $userCountStmt = $this->pdo->prepare('SELECT COUNT(*) FROM users WHERE username = :u');
+            $userCountStmt->execute([':u' => $username]);
+            $this->assertSame(0, (int) $userCountStmt->fetchColumn(), 'Không được tạo user khi email sai cấu trúc @ut.edu.vn.');
+        } finally {
+            $this->pdo->prepare('DELETE FROM auth_otps WHERE email = :e')->execute([':e' => $badEmail]);
+            $this->pdo->prepare('DELETE FROM users WHERE username = :u')->execute([':u' => $username]);
         }
     }
 }

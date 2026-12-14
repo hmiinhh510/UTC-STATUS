@@ -23,6 +23,7 @@ require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../config/login_rate_limit.php';
 require_once __DIR__ . '/../config/smtp_mailer.php';
 require_once __DIR__ . '/../config/auth_otp.php';
+require_once __DIR__ . '/../config/student_email.php';
 
 $pdo = Database::getInstance();
 $pdo->exec("SET NAMES utf8mb4");
@@ -318,11 +319,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             exit;
         }
 
-        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            setFlash('danger', 'Địa chỉ Email không đúng định dạng hợp lệ.');
+        $emailCheck = validateUthStudentEmail($email, $fullName, $username);
+        if (!$emailCheck['ok']) {
+            setFlash('danger', (string) $emailCheck['error']);
             header('Location: login.php?tab=register');
             exit;
         }
+        $email = $emailCheck['email'];
 
         if (strlen($password) < 6) {
             setFlash('danger', 'Mật khẩu phải chứa ít nhất 6 ký tự để đảm bảo an toàn.');
@@ -1715,7 +1718,7 @@ $incStatusLabels = [
                 id="login_account" 
                 name="account" 
                 class="form-control" 
-                placeholder="sinhvien, admin hoặc email@uth.edu.vn" 
+                placeholder="sinhvien, admin hoặc hiennm1311@ut.edu.vn" 
                 required 
                 autocomplete="username"
                 autofocus
@@ -1869,7 +1872,7 @@ $incStatusLabels = [
                 id="reg_fullname" 
                 name="full_name" 
                 class="form-control" 
-                placeholder="Ví dụ: Nguyễn Văn An" 
+                placeholder="Ví dụ: Nguyễn Minh Hiển" 
                 required 
               />
             </div>
@@ -1877,7 +1880,7 @@ $incStatusLabels = [
 
           <!-- Username / Mã SV -->
           <div class="mb-3">
-            <label for="reg_username" class="form-label">Tên đăng nhập / Mã SV</label>
+            <label for="reg_username" class="form-label">Mã số sinh viên / Tên đăng nhập</label>
             <div class="input-group">
               <span class="input-group-text"><i class="fa-regular fa-user"></i></span>
               <input 
@@ -1885,7 +1888,7 @@ $incStatusLabels = [
                 id="reg_username" 
                 name="username" 
                 class="form-control" 
-                placeholder="Mã SV hoặc tên viết liền (VD: 201200123)" 
+                placeholder="Ví dụ: 2251121311" 
                 required 
                 autocomplete="username"
               />
@@ -1894,7 +1897,7 @@ $incStatusLabels = [
 
           <!-- Email -->
           <div class="mb-3">
-            <label for="reg_email" class="form-label">Địa chỉ Email (nhận mã OTP)</label>
+            <label for="reg_email" class="form-label">Email sinh viên UTH (nhận mã OTP)</label>
             <div class="input-group">
               <span class="input-group-text"><i class="fa-regular fa-envelope"></i></span>
               <input 
@@ -1902,11 +1905,12 @@ $incStatusLabels = [
                 id="reg_email" 
                 name="email" 
                 class="form-control" 
-                placeholder="vd: sinhvien@gmail.com" 
+                placeholder="Ví dụ: hiennm1311@ut.edu.vn" 
                 required 
                 autocomplete="email"
               />
             </div>
+            <div id="reg-email-hint" class="form-text small text-muted mt-1">Cấu trúc: <code>&lt;tên&gt;&lt;chữ cái đầu họ đệm&gt;&lt;4 số cuối MSSV&gt;@ut.edu.vn</code> (VD: <code>hiennm1311@ut.edu.vn</code>)</div>
           </div>
 
           <!-- Password with Strength Meter -->
@@ -2141,7 +2145,7 @@ $incStatusLabels = [
           <div class="p-2-5 mb-3 rounded bg-light border small text-secondary d-flex align-items-center gap-2">
             <i class="fa-solid fa-circle-info text-teal fs-6 flex-shrink-0"></i>
             <div>
-              Hệ thống sẽ kiểm tra <strong>Tên đăng nhập / Mã SV</strong> và gửi mã xác thực <strong>OTP</strong> tới địa chỉ Gmail bạn đã đăng ký.
+              Hệ thống sẽ kiểm tra <strong>Tên đăng nhập / Mã SV</strong> và gửi mã xác thực <strong>OTP</strong> tới email sinh viên (<code>@ut.edu.vn</code>) hoặc email bạn đã đăng ký.
             </div>
           </div>
 
@@ -2176,7 +2180,7 @@ $incStatusLabels = [
                   id="forgot_email" 
                   name="email" 
                   class="form-control" 
-                  placeholder="vd: sinhvien@gmail.com" 
+                  placeholder="vd: hiennm1311@ut.edu.vn" 
                   required 
                 />
               </div>
@@ -2225,8 +2229,8 @@ $incStatusLabels = [
 
       const heroCaptions = {
         login: 'Theo dõi tình trạng hoạt động các dịch vụ CNTT trọng yếu, sự cố tức thời và lịch bảo trì hệ thống theo thời gian thực.',
-        register: 'Đăng ký tài khoản Sinh viên UTH và xác thực bằng mã OTP 6 chữ số gửi trực tiếp qua Gmail để sử dụng đầy đủ tính năng.',
-        forgot: 'Khôi phục mật khẩu nhanh chóng và an toàn bằng mã OTP 6 chữ số gửi về địa chỉ Gmail đã đăng ký.'
+        register: 'Đăng ký tài khoản Sinh viên UTH bằng email trường (@ut.edu.vn) và xác thực bằng mã OTP 6 chữ số để sử dụng đầy đủ tính năng.',
+        forgot: 'Khôi phục mật khẩu nhanh chóng và an toàn bằng mã OTP 6 chữ số gửi về email đã đăng ký.'
       };
       const heroCaptionEl = document.getElementById('authHeroCaption');
       if (heroCaptionEl && heroCaptions[tabName]) {
@@ -2418,6 +2422,91 @@ $incStatusLabels = [
         feedback.innerHTML = '<i class="fa-solid fa-circle-xmark text-danger"></i> <span class="text-danger">Mật khẩu mới chưa khớp</span>';
       }
     }
+
+    /**
+     * Chuẩn hóa tiếng Việt sang ASCII và tự động gợi ý email sinh viên UTH (@ut.edu.vn)
+     */
+    function normalizeVietnameseAsciiJs(str) {
+      return String(str || '')
+        .replace(/đ/g, 'd')
+        .replace(/Đ/g, 'd')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/[^a-z]+/g, ' ')
+        .trim();
+    }
+
+    function suggestUthEmailJs(fullName, username) {
+      const normalized = normalizeVietnameseAsciiJs(fullName);
+      if (!normalized) return null;
+      const words = normalized.split(/\s+/).filter(Boolean);
+      if (words.length < 2) return null;
+
+      const last4Match = String(username || '').trim().match(/(\d{4})$/);
+      if (!last4Match) return null;
+
+      const givenName = words[words.length - 1];
+      const initials = words.slice(0, -1).map(w => w.charAt(0)).join('');
+      if (!givenName || !initials) return null;
+
+      return givenName + initials + last4Match[1] + '@ut.edu.vn';
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      const fullNameInput = document.getElementById('reg_fullname');
+      const usernameInput = document.getElementById('reg_username');
+      const emailInput    = document.getElementById('reg_email');
+      const hintEl        = document.getElementById('reg-email-hint');
+      if (!fullNameInput || !usernameInput || !emailInput || !hintEl) return;
+
+      const defaultHintHtml = 'Cấu trúc: <code>&lt;tên&gt;&lt;chữ cái đầu họ đệm&gt;&lt;4 số cuối MSSV&gt;@ut.edu.vn</code> (VD: <code>hiennm1311@ut.edu.vn</code>)';
+
+      function applySuggestion(suggested) {
+        emailInput.value = suggested;
+        delete emailInput.dataset.manualEdit;
+        updateUthEmailSuggestion();
+      }
+
+      function updateUthEmailSuggestion() {
+        const suggested = suggestUthEmailJs(fullNameInput.value, usernameInput.value);
+        if (!suggested) {
+          hintEl.innerHTML = defaultHintHtml;
+          return;
+        }
+
+        const currentVal = emailInput.value.trim().toLowerCase();
+        if (emailInput.dataset.manualEdit !== '1' || currentVal === '') {
+          emailInput.value = suggested;
+          delete emailInput.dataset.manualEdit;
+          hintEl.innerHTML = '<i class="fa-solid fa-circle-check text-success me-1"></i>Đã tự điền email trường: <code>' + suggested + '</code>';
+          return;
+        }
+
+        if (currentVal === suggested) {
+          delete emailInput.dataset.manualEdit;
+          hintEl.innerHTML = '<i class="fa-solid fa-circle-check text-success me-1"></i>Email khớp đúng cấu trúc UTH: <code>' + suggested + '</code>';
+          return;
+        }
+
+        hintEl.innerHTML = 'Gợi ý theo họ tên &amp; MSSV: <code>' + suggested + '</code> · <button type="button" class="btn btn-link btn-sm p-0 align-baseline text-decoration-none fw-600" id="btnApplySuggestedEmail">Dùng gợi ý</button>';
+        const applyBtn = document.getElementById('btnApplySuggestedEmail');
+        if (applyBtn) {
+          applyBtn.addEventListener('click', () => applySuggestion(suggested));
+        }
+      }
+
+      fullNameInput.addEventListener('input', updateUthEmailSuggestion);
+      usernameInput.addEventListener('input', updateUthEmailSuggestion);
+      emailInput.addEventListener('input', () => {
+        if (emailInput.value.trim() === '') {
+          delete emailInput.dataset.manualEdit;
+        } else {
+          emailInput.dataset.manualEdit = '1';
+        }
+        updateUthEmailSuggestion();
+      });
+    });
   </script>
   <!-- AI Assistant Chatbot JS -->
   <script src="../assets/js/ai_chat.js?v=1.0"></script>

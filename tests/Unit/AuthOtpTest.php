@@ -12,6 +12,7 @@ class AuthOtpTest extends TestCase {
         parent::setUp();
         require_once __DIR__ . '/../../config/auth_otp.php';
         require_once __DIR__ . '/../../config/smtp_mailer.php';
+        require_once __DIR__ . '/../../config/student_email.php';
     }
 
     public function testGenerateSixDigitOtpAndMaskEmailAddress(): void {
@@ -161,5 +162,27 @@ class AuthOtpTest extends TestCase {
         $verify = verifyAuthOtpChallenge($this->pdo, $challenge['id'], 'password_reset', $email, $challenge['otp']);
         $this->assertTrue($verify['ok']);
         $this->assertSame('svreset01', $verify['payload']['username'] ?? null);
+    }
+
+    public function testUthStudentEmailSuggestionAndValidation(): void {
+        $this->assertSame('hiennm1311@ut.edu.vn', suggestUthStudentEmail('Nguyễn Minh Hiển', '2251121311'));
+        $this->assertSame('baodq0789@ut.edu.vn', suggestUthStudentEmail('Đặng Quốc Bảo', '054205000789'));
+        $this->assertSame('thuntm2345@ut.edu.vn', suggestUthStudentEmail('Nguyễn Thị Minh Thư', '2251122345'));
+
+        $valid = validateUthStudentEmail('hiennm1311@ut.edu.vn', 'Nguyễn Minh Hiển', '2251121311');
+        $this->assertTrue($valid['ok']);
+        $this->assertNull($valid['error']);
+
+        $wrongDomain = validateUthStudentEmail('hiennm1311@gmail.com', 'Nguyễn Minh Hiển', '2251121311');
+        $this->assertFalse($wrongDomain['ok']);
+
+        $missingDigits = validateUthStudentEmail('hiennm@ut.edu.vn', 'Nguyễn Minh Hiển', '2251121311');
+        $this->assertFalse($missingDigits['ok']);
+
+        $mismatchName = validateUthStudentEmail('ann1311@ut.edu.vn', 'Nguyễn Minh Hiển', '2251121311');
+        $this->assertFalse($mismatchName['ok']);
+
+        $mismatchDigits = validateUthStudentEmail('hiennm9999@ut.edu.vn', 'Nguyễn Minh Hiển', '2251121311');
+        $this->assertFalse($mismatchDigits['ok']);
     }
 }

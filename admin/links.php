@@ -60,6 +60,13 @@ $linksData = [
         'desc' => 'Trang cho phép người dùng hủy nhận cảnh báo bảo trì và sự cố.',
         'method' => 'GET',
         'target' => '_blank'
+      ],
+      [
+        'name' => 'Healthcheck Trạng Thái Container (Railway/Docker)',
+        'path' => '/health.php',
+        'desc' => 'Endpoint nhẹ trả về JSON 200 cho Railway healthcheck ngay cả khi web đang khóa bảo trì.',
+        'method' => 'GET',
+        'target' => '_blank'
       ]
     ]
   ],
@@ -72,6 +79,13 @@ $linksData = [
         'name' => 'Trang Đăng Nhập Quản Trị (Login)',
         'path' => '/admin/login.php',
         'desc' => 'Xác thực tài khoản Quản trị viên (Admin) & Sinh viên, chống Brute-force, ghi nhớ đăng nhập và kiểm tra CSRF token.',
+        'method' => 'GET/POST',
+        'target' => '_self'
+      ],
+      [
+        'name' => 'Đăng Nhập Khẩn Cấp Quản Trị Viên Khi Khóa Bảo Trì',
+        'path' => '/admin/login.php?admin_access=1',
+        'desc' => 'Cổng đăng nhập dành riêng cho Admin để vào mở khóa đường link khi web đang ở chế độ khóa bảo trì (HTTP 503).',
         'method' => 'GET/POST',
         'target' => '_self'
       ],

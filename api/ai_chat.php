@@ -13,9 +13,16 @@ header('X-Content-Type-Options: nosniff');
 
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../config/ai_config.php';
+require_once __DIR__ . '/../config/maintenance_lock.php';
 
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
+}
+
+try {
+    enforceApiMaintenanceLock(Database::getInstance());
+} catch (Throwable $e) {
+    error_log('[AI Chat Maintenance Check Error] ' . $e->getMessage());
 }
 
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';

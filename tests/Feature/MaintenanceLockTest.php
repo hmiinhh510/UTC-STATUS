@@ -77,12 +77,25 @@ class MaintenanceLockTest extends TestCase {
             $loginPage = $this->callEndpoint('admin/login.php');
             $this->assertStringContainsString('ĐANG BẢO TRÌ HỆ THỐNG', $loginPage['stdout']);
 
-            // 4. API status cho sinh viên bị chặn khi khóa bảo trì
+            // 4. Các API JSON và trang verify/unsubscribe bị chặn khi khóa bảo trì
             $studentApi = $this->callEndpoint('api/status.php', [], [], $studentSession);
             $apiJson = json_decode($studentApi['stdout'], true);
             $this->assertTrue(is_array($apiJson));
             $this->assertSame('maintenance', $apiJson['status'] ?? null);
             $this->assertSame(503, $apiJson['code'] ?? null);
+
+            foreach (['api/ai_chat.php', 'api/incident_queue.php'] as $lockedApi) {
+                $lockedRes = $this->callEndpoint($lockedApi, [], [], $studentSession);
+                $lockedJson = json_decode($lockedRes['stdout'], true);
+                $this->assertTrue(is_array($lockedJson), "API {$lockedApi} phải trả JSON khi khóa bảo trì.");
+                $this->assertSame('maintenance', $lockedJson['status'] ?? null);
+                $this->assertSame(503, $lockedJson['code'] ?? null);
+            }
+
+            foreach (['verify.php', 'unsubscribe.php'] as $lockedPage) {
+                $pageRes = $this->callEndpoint($lockedPage, ['token' => 'test'], [], $studentSession);
+                $this->assertStringContainsString('ĐANG BẢO TRÌ HỆ THỐNG', $pageRes['stdout']);
+            }
 
             // 5. Thử đăng nhập sinh viên tại ?admin_access=1 -> bị từ chối do đang bảo trì
             $csrf = bin2hex(random_bytes(32));

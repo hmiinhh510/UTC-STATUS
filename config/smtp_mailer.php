@@ -292,6 +292,25 @@ function sendEmailViaSmtp(
 }
 
 /**
+ * Kiểm tra phản hồi trả về từ HTTPS mail relay để phát hiện trang HTML đăng nhập hoặc JSON báo lỗi.
+ *
+ * @return array{ok:bool, error:?string}
+ */
+function parseHttpRelayResponseBody(string $body): array {
+    $trimmed = trim($body);
+    if ($trimmed !== '' && (stripos($trimmed, '<html') !== false || stripos($trimmed, 'accounts.google.com') !== false)) {
+        return ['ok' => false, 'error' => 'HTTPS mail relay trả về trang HTML/đăng nhập thay vì JSON (kiểm tra quyền truy cập Anyone của Web App).'];
+    }
+
+    $decoded = json_decode($trimmed, true);
+    if (is_array($decoded) && array_key_exists('ok', $decoded) && $decoded['ok'] !== true) {
+        return ['ok' => false, 'error' => (string) ($decoded['error'] ?? 'HTTPS mail relay báo lỗi khi gửi email.')];
+    }
+
+    return ['ok' => true, 'error' => null];
+}
+
+/**
  * Gửi email qua HTTPS webhook relay (dự phòng khi hosting cloud chặn cổng SMTP 587/465).
  *
  * @return array{ok:bool, error:?string}
@@ -337,6 +356,8 @@ function sendEmailViaHttpRelay(
             CURLOPT_POSTFIELDS     => $payload,
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_FOLLOWLOCATION => true,
+            CURLOPT_MAXREDIRS      => 5,
+            CURLOPT_CONNECTTIMEOUT => 10,
             CURLOPT_TIMEOUT        => 15,
             CURLOPT_HTTPHEADER     => ['Content-Type: application/json; charset=UTF-8'],
         ]);
@@ -348,7 +369,7 @@ function sendEmailViaHttpRelay(
         if ($respBody === false || $httpCode < 200 || $httpCode >= 300) {
             return ['ok' => false, 'error' => $curlErr !== '' ? $curlErr : "HTTP relay lỗi mã {$httpCode}"];
         }
-        return ['ok' => true, 'error' => null];
+        return parseHttpRelayResponseBody((string) $respBody);
     }
 
     $ctx = stream_context_create([
@@ -363,7 +384,7 @@ function sendEmailViaHttpRelay(
     if ($raw === false) {
         return ['ok' => false, 'error' => 'Không thể gửi yêu cầu tới HTTPS mail relay.'];
     }
-    return ['ok' => true, 'error' => null];
+    return parseHttpRelayResponseBody((string) $raw);
 }
 
 /**

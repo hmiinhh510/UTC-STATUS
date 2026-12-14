@@ -24,9 +24,14 @@ require_once __DIR__ . '/../config/login_rate_limit.php';
 require_once __DIR__ . '/../config/smtp_mailer.php';
 require_once __DIR__ . '/../config/auth_otp.php';
 require_once __DIR__ . '/../config/student_email.php';
+require_once __DIR__ . '/../config/maintenance_lock.php';
 
 $pdo = Database::getInstance();
 $pdo->exec("SET NAMES utf8mb4");
+
+$siteLockState = getActiveMaintenanceLockState($pdo);
+$isAdminAccess = (($_GET['admin_access'] ?? '') === '1') || (($_POST['admin_access'] ?? '') === '1');
+$adminAccessQuery = $isAdminAccess ? '&admin_access=1' : '';
 
 // ── Helper: Audit Logging ─────────────────────────────────────
 function logAuthAction(PDO $pdo, ?int $userId, string $username, string $action, string $details): void {
@@ -140,7 +145,7 @@ if (!isset($_SESSION['admin_id']) && !empty($_COOKIE['status_admin_remember'])) 
                     'httponly' => true,
                     'samesite' => 'Lax',
                 ]);
-            } elseif ($u && !empty($u['remember_token']) && password_verify($cToken, $u['remember_token'])) {
+            } elseif ($u && !empty($u['remember_token']) && password_verify($cToken, $u['remember_token']) && (empty($siteLockState['locked']) || ($u['role'] ?? '') === 'admin')) {
                 session_regenerate_id(true);
                 $_SESSION['admin_id']       = (int) $u['id'];
                 $_SESSION['admin_name']     = !empty($u['full_name']) ? $u['full_name'] : $u['username'];
@@ -159,14 +164,21 @@ if (!isset($_SESSION['admin_id']) && !empty($_COOKIE['status_admin_remember'])) 
     }
 }
 
-// Redirect if already logged in
+// Redirect if already logged in (chỉ cho phép admin đi tiếp khi đang khóa bảo trì)
 if (isset($_SESSION['admin_id'])) {
-    if (($_SESSION['admin_role'] ?? '') === 'student') {
-        header('Location: ../index.php');
-    } else {
+    if (($_SESSION['admin_role'] ?? '') === 'admin') {
         header('Location: index.php');
+        exit;
     }
-    exit;
+    if (empty($siteLockState['locked'])) {
+        header('Location: ../index.php');
+        exit;
+    }
+}
+
+// Khóa toàn bộ cổng đăng nhập / đăng ký thường khi hệ thống đang bảo trì (trừ Admin access)
+if (!empty($siteLockState['locked']) && !$isAdminAccess) {
+    renderMaintenanceLockPage($siteLockState, '../', 'login.php?admin_access=1');
 }
 
 // ── CSRF Token Setup ──────────────────────────────────────────
@@ -193,11 +205,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // Verify CSRF
     if (!hash_equals($_SESSION['csrf_token'] ?? '', $_POST['csrf_token'] ?? '')) {
         setFlash('danger', 'Phiên làm việc đã hết hạn hoặc không hợp lệ (CSRF Token mismatch). Vui lòng thử lại.');
-        header("Location: login.php?tab={$activeTab}");
+        header("Location: login.php?tab={$activeTab}{$adminAccessQuery}");
         exit;
     }
 
     $action = $_POST['action'] ?? '';
+
+    if (!empty($siteLockState['locked']) && $action !== 'login') {
+        setFlash('danger', 'Hệ thống đang trong thời gian bảo trì nên tạm khóa tính năng đăng ký và khôi phục mật khẩu.');
+        header('Location: login.php?tab=login&admin_access=1');
+        exit;
+    }
 
     // ==========================================================
     // ACTION: LOGIN
@@ -209,7 +227,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if ($account === '' || $password === '') {
             setFlash('danger', 'Vui lòng nhập đầy đủ Tên đăng nhập (hoặc Email) và Mật khẩu.');
-            header('Location: login.php?tab=login');
+            header('Location: login.php?tab=login' . $adminAccessQuery);
             exit;
         }
 
@@ -226,7 +244,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 );
                 $remainingMinutes = (int) ceil($lockoutSeconds / 60);
                 setFlash('danger', "Quá nhiều lần đăng nhập không thành công. Vui lòng thử lại sau {$remainingMinutes} phút.");
-                header('Location: login.php?tab=login');
+                header('Location: login.php?tab=login' . $adminAccessQuery);
                 exit;
             }
 
@@ -250,7 +268,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         "Đăng nhập thất bại: Tài khoản đang bị khóa bởi Quản trị viên"
                     );
                     setFlash('danger', 'Tài khoản của bạn đang bị khóa bởi Quản trị viên hệ thống. Vui lòng liên hệ Admin để được hỗ trợ mở khóa.');
-                    header('Location: login.php?tab=login');
+                    header('Location: login.php?tab=login' . $adminAccessQuery);
+                    exit;
+                }
+
+                if (!empty($siteLockState['locked']) && ($user['role'] ?? '') !== 'admin') {
+                    logAuthAction(
+                        $pdo,
+                        (int) $user['id'],
+                        $user['username'],
+                        'login_blocked_maintenance',
+                        'Đăng nhập sinh viên tạm khóa do hệ thống đang ở chế độ bảo trì'
+                    );
+                    setFlash('danger', 'Hệ thống đang trong thời gian bảo trì nên tạm khóa đăng nhập sinh viên. Chỉ Quản trị viên được phép truy cập.');
+                    header('Location: login.php?tab=login&admin_access=1');
                     exit;
                 }
 
@@ -281,13 +312,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 } else {
                     setFlash('danger', 'Tài khoản (Username / Email) hoặc Mật khẩu không chính xác.');
                 }
-                header('Location: login.php?tab=login');
+                header('Location: login.php?tab=login' . $adminAccessQuery);
                 exit;
             }
         } catch (Throwable $e) {
             error_log('[Login Error] ' . $e->getMessage());
             setFlash('danger', 'Lỗi hệ thống trong quá trình đăng nhập. Vui lòng thử lại sau.');
-            header('Location: login.php?tab=login');
+            header('Location: login.php?tab=login' . $adminAccessQuery);
             exit;
         }
     }
@@ -1704,9 +1735,18 @@ $incStatusLabels = [
       <!-- TAB 1: ĐĂNG NHẬP (LOGIN)                                  -->
       <!-- ======================================================== -->
       <div class="tab-pane <?= $activeTab === 'login' ? 'active' : '' ?>" id="pane-login">
-        <form method="POST" action="login.php" novalidate>
+        <?php if (!empty($siteLockState['locked']) && $isAdminAccess): ?>
+          <div class="alert alert-warning py-2 px-3 small mb-3 border-warning">
+            <i class="fa-solid fa-lock me-1 text-danger"></i>
+            <strong>Đang bảo trì hệ thống:</strong> Đường link công khai đang tạm khóa với sinh viên/khách. Chỉ Quản trị viên được phép đăng nhập.
+          </div>
+        <?php endif; ?>
+        <form method="POST" action="login.php<?= $isAdminAccess ? '?admin_access=1' : '' ?>" novalidate>
           <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>" />
           <input type="hidden" name="action" value="login" />
+          <?php if ($isAdminAccess): ?>
+            <input type="hidden" name="admin_access" value="1" />
+          <?php endif; ?>
 
           <!-- Username or Email -->
           <div class="mb-3">
@@ -1718,7 +1758,7 @@ $incStatusLabels = [
                 id="login_account" 
                 name="account" 
                 class="form-control" 
-                placeholder="sinhvien, admin hoặc hiennm1311@ut.edu.vn" 
+                placeholder="sinhvien, admin hoặc annv0123@ut.edu.vn" 
                 required 
                 autocomplete="username"
                 autofocus
@@ -1872,7 +1912,7 @@ $incStatusLabels = [
                 id="reg_fullname" 
                 name="full_name" 
                 class="form-control" 
-                placeholder="Ví dụ: Nguyễn Minh Hiển" 
+                placeholder="Ví dụ: Nguyễn Văn An" 
                 required 
               />
             </div>
@@ -1888,7 +1928,7 @@ $incStatusLabels = [
                 id="reg_username" 
                 name="username" 
                 class="form-control" 
-                placeholder="Ví dụ: 2251121311" 
+                placeholder="Ví dụ: 2251120123" 
                 required 
                 autocomplete="username"
               />
@@ -1905,12 +1945,12 @@ $incStatusLabels = [
                 id="reg_email" 
                 name="email" 
                 class="form-control" 
-                placeholder="Ví dụ: hiennm1311@ut.edu.vn" 
+                placeholder="Ví dụ: annv0123@ut.edu.vn" 
                 required 
                 autocomplete="email"
               />
             </div>
-            <div id="reg-email-hint" class="form-text small text-muted mt-1">Cấu trúc: <code>&lt;tên&gt;&lt;chữ cái đầu họ đệm&gt;&lt;4 số cuối MSSV&gt;@ut.edu.vn</code> (VD: <code>hiennm1311@ut.edu.vn</code>)</div>
+            <div id="reg-email-hint" class="form-text small text-muted mt-1">Cấu trúc: <code>&lt;tên&gt;&lt;chữ cái đầu họ đệm&gt;&lt;4 số cuối MSSV&gt;@ut.edu.vn</code> (VD: <code>annv0123@ut.edu.vn</code>)</div>
           </div>
 
           <!-- Password with Strength Meter -->
@@ -2180,7 +2220,7 @@ $incStatusLabels = [
                   id="forgot_email" 
                   name="email" 
                   class="form-control" 
-                  placeholder="vd: hiennm1311@ut.edu.vn" 
+                  placeholder="vd: annv0123@ut.edu.vn" 
                   required 
                 />
               </div>
@@ -2460,7 +2500,7 @@ $incStatusLabels = [
       const hintEl        = document.getElementById('reg-email-hint');
       if (!fullNameInput || !usernameInput || !emailInput || !hintEl) return;
 
-      const defaultHintHtml = 'Cấu trúc: <code>&lt;tên&gt;&lt;chữ cái đầu họ đệm&gt;&lt;4 số cuối MSSV&gt;@ut.edu.vn</code> (VD: <code>hiennm1311@ut.edu.vn</code>)';
+      const defaultHintHtml = 'Cấu trúc: <code>&lt;tên&gt;&lt;chữ cái đầu họ đệm&gt;&lt;4 số cuối MSSV&gt;@ut.edu.vn</code> (VD: <code>annv0123@ut.edu.vn</code>)';
 
       function applySuggestion(suggested) {
         emailInput.value = suggested;

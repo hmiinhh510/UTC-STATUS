@@ -14,6 +14,7 @@ if (PHP_SAPI !== 'cli') {
 }
 
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../config/maintenance_lock.php';
 
 /**
  * Kết nối MySQL qua mysqli để chạy nhiều câu lệnh DDL/DML từ tệp .sql.
@@ -107,6 +108,8 @@ if (!$hasAuthOtps) {
     echo "[Bootstrap DB] Đang chạy database/auth_otp_migration.sql...\n";
     executeSqlFileIntoCurrentDb(__DIR__ . '/../database/auth_otp_migration.sql');
 }
+
+ensureSiteSettingsTable($pdo);
 
 $serviceCount = (int) $pdo->query('SELECT COUNT(*) FROM services')->fetchColumn();
 $uptimeCount  = (int) $pdo->query('SELECT COUNT(*) FROM service_daily_uptime')->fetchColumn();

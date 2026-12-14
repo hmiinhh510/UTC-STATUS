@@ -314,6 +314,17 @@ CREATE TABLE IF NOT EXISTS `auth_otps` (
         ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- ------------------------------------------------------------
+-- 12. SITE SETTINGS (Cấu hình toàn hệ thống, khóa bảo trì web)
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `site_settings` (
+    `setting_key`   VARCHAR(80)  NOT NULL,
+    `setting_value` TEXT         DEFAULT NULL,
+    `updated_by`    INT UNSIGNED DEFAULT NULL,
+    `updated_at`    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (`setting_key`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- ============================================================
 -- DỮ LIỆU KHỞI TẠO MẪU (SEED DATA CHUẨN UTC STATUS)
 -- ============================================================

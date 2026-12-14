@@ -7,6 +7,17 @@ declare(strict_types=1);
 session_start();
 header('Content-Type: text/html; charset=UTF-8');
 
+require_once __DIR__ . '/config/database.php';
+require_once __DIR__ . '/config/maintenance_lock.php';
+
+$pdo = Database::getInstance();
+$siteLockState = getActiveMaintenanceLockState($pdo);
+
+// Khóa toàn cổng public & sinh viên khi hệ thống đang bật chế độ bảo trì
+if (!empty($siteLockState['locked']) && (($_SESSION['admin_role'] ?? '') !== 'admin')) {
+    renderMaintenanceLockPage($siteLockState, '', 'admin/login.php?admin_access=1');
+}
+
 // Bắt buộc đăng nhập toàn hệ thống: Tuyệt đối chặn khách vãng lai
 if (!isset($_SESSION['admin_id'])) {
     header('Location: admin/login.php');
@@ -19,7 +30,6 @@ $adminRole = $_SESSION['admin_role'] ?? 'student'; // 'student' or 'admin'
 $flash     = $_SESSION['flash'] ?? null;
 unset($_SESSION['flash']);
 
-require_once __DIR__ . '/config/database.php';
 require_once __DIR__ . '/config/service_status.php';
 
 // Khởi tạo các chỉ số dịch vụ, sự cố & bảo trì
@@ -438,6 +448,15 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
 
       <!-- MAIN WORKSPACE -->
       <main class="uth-workspace">
+        <?php if (!empty($siteLockState['locked']) && $adminRole === 'admin'): ?>
+          <div class="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3 shadow-sm" role="alert">
+            <div>
+              <i class="fa-solid fa-lock me-2 text-danger"></i>
+              <strong>Chế độ khóa bảo trì đang bật:</strong> Đường dẫn công khai hiện đang hiển thị trang bảo trì cho sinh viên và khách truy cập.
+            </div>
+            <a href="admin/index.php#tab-maintenances" class="btn btn-sm btn-danger fw-600">Quản lý Khóa Bảo Trì</a>
+          </div>
+        <?php endif; ?>
 
         <!-- Live System Overall Status Strip -->
         <div class="uth-status-header-strip">

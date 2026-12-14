@@ -41,7 +41,7 @@ class MaintenanceLockUnitTest extends TestCase {
         $prevRow = $this->captureSiteLockRow();
 
         try {
-            $longMessage = '  ' . str_repeat('Bảo trì ', 90) . '  ';
+            $longMessage = '  ' . str_repeat('BảoTrì', 90) . '  ';
             saveMaintenanceLockSettings($this->pdo, [
                 'manual_lock'              => false,
                 'auto_lock_on_in_progress' => false,

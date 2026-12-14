@@ -7,6 +7,20 @@
 declare(strict_types=1);
 header('Content-Type: text/html; charset=UTF-8');
 require_once __DIR__ . '/config/database.php';
+require_once __DIR__ . '/config/maintenance_lock.php';
+
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
+try {
+    $siteLockState = getActiveMaintenanceLockState(Database::getInstance());
+    if (!empty($siteLockState['locked']) && (($_SESSION['admin_role'] ?? '') !== 'admin')) {
+        renderMaintenanceLockPage($siteLockState, '', 'admin/login.php?admin_access=1');
+    }
+} catch (Throwable $e) {
+    error_log('[Unsubscribe Maintenance Check Error] ' . $e->getMessage());
+}
 
 $token = trim((string) ($_GET['token'] ?? ''));
 $success = false;

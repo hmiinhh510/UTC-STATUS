@@ -185,4 +185,18 @@ class AuthOtpTest extends TestCase {
         $mismatchDigits = validateUthStudentEmail('annv9999@ut.edu.vn', 'Nguyễn Văn An', '2251120123');
         $this->assertFalse($mismatchDigits['ok']);
     }
+
+    public function testParseHttpRelayResponseBodyHandlesJsonAndHtmlErrors(): void {
+        $okRes = parseHttpRelayResponseBody('{"ok":true}');
+        $this->assertTrue($okRes['ok']);
+        $this->assertNull($okRes['error']);
+
+        $deniedRes = parseHttpRelayResponseBody('{"ok":false,"error":"Unauthorized relay secret."}');
+        $this->assertFalse($deniedRes['ok']);
+        $this->assertSame('Unauthorized relay secret.', $deniedRes['error']);
+
+        $htmlRes = parseHttpRelayResponseBody('<!DOCTYPE html><html><body>accounts.google.com</body></html>');
+        $this->assertFalse($htmlRes['ok']);
+        $this->assertStringContainsString('HTML', (string) $htmlRes['error']);
+    }
 }

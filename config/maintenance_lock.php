@@ -560,3 +560,23 @@ HTML;
 HTML;
     exit;
 }
+
+/**
+ * Kiểm tra và chặn yêu cầu API JSON (HTTP 503) khi hệ thống đang bật khóa bảo trì đối với non-Admin.
+ */
+function enforceApiMaintenanceLock(PDO $pdo): void
+{
+    $lockState = getActiveMaintenanceLockState($pdo);
+    if (!empty($lockState['locked']) && (($_SESSION['admin_role'] ?? '') !== 'admin')) {
+        http_response_code(503);
+        header('Retry-After: 1800');
+        header('Content-Type: application/json; charset=UTF-8');
+        echo json_encode([
+            'success' => false,
+            'status'  => 'maintenance',
+            'code'    => 503,
+            'message' => 'Hệ thống đang được bảo trì. Vui lòng quay lại sau.',
+        ], JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
+        exit;
+    }
+}

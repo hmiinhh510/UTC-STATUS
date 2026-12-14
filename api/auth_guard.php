@@ -14,18 +14,7 @@ require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../config/maintenance_lock.php';
 
 try {
-    $guardLockState = getActiveMaintenanceLockState(Database::getInstance());
-    if (!empty($guardLockState['locked']) && (($_SESSION['admin_role'] ?? '') !== 'admin')) {
-        http_response_code(503);
-        header('Retry-After: 1800');
-        header('Content-Type: application/json; charset=utf-8');
-        echo json_encode([
-            'status'  => 'maintenance',
-            'code'    => 503,
-            'message' => 'Hệ thống đang được bảo trì. Vui lòng quay lại sau.',
-        ], JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
-        exit;
-    }
+    enforceApiMaintenanceLock(Database::getInstance());
 } catch (Throwable $e) {
     error_log('[API Guard Maintenance Check Error] ' . $e->getMessage());
 }

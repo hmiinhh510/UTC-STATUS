@@ -144,3 +144,24 @@ Hệ thống tích hợp Trợ lý số thông minh (Floating Widget) với kh�
   - ⛶ **Chế độ phóng to / thu nhỏ:** Chuyển đổi linh hoạt giữa giao diện gọn (400x580px) và giao diện mở rộng (580x720px).
   - 📋 **Sao chép tin nhắn:** Nút copy nhanh tin nhắn kèm phản hồi trực quan.
   - ⚙️ **Quản lý cấu hình tại Admin:** Tab "Trợ Lý Ảo AI" trong Admin Panel cho phép thiết lập API Key, chọn model, ưu tiên offline và chạy thử prompt (Live Sandbox).
+
+---
+
+## 7. TRIỂN KHAI RAILWAY, EMAIL SINH VIÊN UTH & KHÓA BẢO TRÌ
+
+### Triển khai đám mây (Railway + Docker + MySQL)
+- **URL công khai:** `https://uth.up.railway.app`
+- **Healthcheck container:** `/health.php` (luôn trả về HTTP `200` `{"status":"ok","service":"uth-status"}`, kể cả khi bật khóa bảo trì).
+- Cấu hình đóng gói nằm tại `Dockerfile`, `railway.json`, `docker/entrypoint.sh`, `docker/bootstrap_db.php` và `docker/apache-security.conf`; hỗ trợ `MYSQL_URL`, `DATABASE_URL` hoặc các biến `MYSQL*`.
+
+### Gửi OTP qua HTTPS Relay (Google Apps Script)
+- Trên các nền tảng cloud chặn cổng SMTP outbound `587`/`465`, thiết lập `UTH_MAIL_WEBHOOK_URL` (trỏ tới Web App triển khai từ mẫu `docker/google_apps_script_mail_relay.gs`) và `UTH_MAIL_WEBHOOK_SECRET` để gửi email OTP qua giao thức HTTPS (`443`).
+
+### Quy tắc Email Sinh viên UTH khi đăng ký
+- Form đăng ký sinh viên (`admin/login.php#tab-register`) áp dụng định dạng:
+  - `<tên><chữ cái đầu họ đệm><4 số cuối MSSV>@ut.edu.vn` (ví dụ: `Nguyễn Văn An`, MSSV `2251120123` -> `annv0123@ut.edu.vn`).
+- Được xử lý đồng bộ phía client (tự gợi ý/điền) và server (`config/student_email.php`).
+
+### Chế độ Khóa Trang Web Khi Bảo Trì (HTTP 503)
+- Admin có thể bật/tắt khóa đường link web trong `admin/index.php#tab-maintenances` (bấm **Khóa Web Ngay**, tích khóa ngay khi tạo lịch bảo trì, hoặc bật **Tự khóa khi có lịch Đang bảo trì**).
+- Khi khóa đang bật, khách vãng lai, sinh viên, `verify.php`, `unsubscribe.php` và các API JSON nhận phản hồi HTTP `503` kèm thông tin lịch bảo trì; riêng Quản trị viên vẫn đăng nhập và mở khóa qua `/admin/login.php?admin_access=1`.

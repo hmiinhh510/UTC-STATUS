@@ -1,0 +1,14 @@
+#!/bin/sh
+# Cháº·n push trá»±c tiáº¿p lÃªn nhÃ¡nh main (báº¯t buá»™c Ä‘i qua Pull Request)
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+  if [ "$remote_ref" = "refs/heads/main" ] || [ "$remote_ref" = "refs/heads/master" ]; then
+    echo ""
+    echo "âŒ [BLOCKED] KhÃ´ng Ä‘Æ°á»£c push trá»±c tiáº¿p lÃªn nhÃ¡nh '$remote_ref'!"
+    echo "ðŸ‘‰ HÃ£y push nhÃ¡nh feature cá»§a báº¡n vÃ  táº¡o Pull Request trÃªn GitHub."
+    echo ""
+    exit 1
+  fi
+done
+
+exit 0

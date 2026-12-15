@@ -960,17 +960,23 @@ try {
       --auth-brand-soft: #e6f4f1;
     }
 
+    html,
+    body {
+      height: 100%;
+      margin: 0;
+      padding: 0;
+    }
+
     body {
       min-height: 100vh;
+      height: 100dvh;
       display: flex;
-      align-items: flex-start;
+      align-items: stretch;
       justify-content: center;
       background-color: #e2e8f0;
       font-family: var(--font-family);
-      padding: 0;
-      margin: 0;
       color: var(--text-primary);
-      overflow-x: hidden;
+      overflow: hidden;
     }
 
     /* Full-Screen Bright Daylight UTH Campus Background */
@@ -998,23 +1004,30 @@ try {
         180deg,
         rgba(255, 255, 255, 0.0) 0%,
         rgba(255, 255, 255, 0.03) 50%,
-        rgba(15, 23, 42, 0.12) 100%
+        rgba(15, 23, 42, 0.14) 100%
       );
     }
 
     .auth-wrapper {
+      --auth-logo-safe-top: clamp(136px, 21.5vh, 210px);
+      --auth-safe-bottom: clamp(14px, 2.2vh, 26px);
       position: relative;
       z-index: 1;
       width: 100%;
-      max-width: 1380px;
+      max-width: 1340px;
+      height: 100%;
       margin: 0 auto;
-      padding: clamp(185px, 22vh, 225px) 2rem 1.75rem;
+      box-sizing: border-box;
+      display: flex;
+      align-items: flex-end;
+      padding: var(--auth-logo-safe-top) clamp(1.5rem, 3vw, 2.5rem) var(--auth-safe-bottom);
     }
 
     .auth-viewport {
+      width: 100%;
       display: grid;
-      grid-template-columns: minmax(0, 1.32fr) minmax(390px, 440px);
-      gap: 1.75rem;
+      grid-template-columns: minmax(0, 1.38fr) minmax(375px, 420px);
+      gap: clamp(1.25rem, 2.5vw, 2.25rem);
       align-items: end;
     }
 
@@ -1027,35 +1040,38 @@ try {
 
     .auth-notice-board {
       width: 100%;
-      background: rgba(255, 255, 255, 0.86);
+      max-height: calc(100dvh - var(--auth-logo-safe-top) - var(--auth-safe-bottom));
+      overflow-y: auto;
+      scrollbar-width: thin;
+      background: rgba(255, 255, 255, 0.88);
       backdrop-filter: blur(16px) saturate(135%);
       -webkit-backdrop-filter: blur(16px) saturate(135%);
-      border: 1px solid rgba(255, 255, 255, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.9);
       border-radius: 18px;
-      padding: 1.05rem 1.35rem;
-      box-shadow: 0 14px 36px rgba(15, 23, 42, 0.13);
+      padding: 0.9rem 1.2rem;
+      box-shadow: 0 14px 36px rgba(15, 23, 42, 0.14);
     }
 
     .auth-notice-head {
       border-left: 3px solid var(--auth-brand);
-      padding-left: 0.7rem;
-      padding-bottom: 0.7rem;
-      margin-bottom: 0.8rem;
+      padding-left: 0.65rem;
+      padding-bottom: 0.55rem;
+      margin-bottom: 0.65rem;
       border-bottom: 1px solid rgba(15, 23, 42, 0.08);
     }
 
     .auth-hero-title {
-      font-size: 1.02rem;
+      font-size: 0.98rem;
       font-weight: 800;
-      line-height: 1.28;
+      line-height: 1.26;
       letter-spacing: -0.2px;
-      margin: 0 0 0.18rem 0;
+      margin: 0 0 0.14rem 0;
       color: #0f172a;
     }
 
     .auth-hero-desc {
-      font-size: 0.79rem;
-      line-height: 1.42;
+      font-size: 0.77rem;
+      line-height: 1.38;
       color: #475569;
       margin: 0;
     }
@@ -1177,19 +1193,33 @@ try {
 
     .auth-card {
       width: 100%;
+      max-height: calc(100dvh - var(--auth-logo-safe-top) - var(--auth-safe-bottom));
       display: flex;
       flex-direction: column;
       justify-content: flex-start;
-      background: rgba(255, 255, 255, 0.86);
+      background: rgba(255, 255, 255, 0.88);
       backdrop-filter: blur(16px) saturate(135%);
       -webkit-backdrop-filter: blur(16px) saturate(135%);
-      border: 1px solid rgba(255, 255, 255, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.9);
       border-radius: 18px;
-      padding: 1.65rem 1.85rem;
+      padding: 1.15rem 1.45rem;
       position: relative;
-      overflow: hidden;
-      box-shadow: 0 14px 36px rgba(15, 23, 42, 0.13);
+      overflow-x: hidden;
+      overflow-y: auto;
+      scrollbar-width: thin;
+      box-shadow: 0 14px 36px rgba(15, 23, 42, 0.14);
       transition: all 0.2s ease;
+    }
+
+    .auth-card::-webkit-scrollbar,
+    .auth-notice-board::-webkit-scrollbar {
+      width: 5px;
+    }
+
+    .auth-card::-webkit-scrollbar-thumb,
+    .auth-notice-board::-webkit-scrollbar-thumb {
+      background: rgba(100, 116, 139, 0.35);
+      border-radius: 999px;
     }
 
     .auth-card .alert-dismissible {
@@ -1201,41 +1231,79 @@ try {
     }
 
     .auth-card .testing-box {
-      background: rgba(255, 255, 255, 0.62);
+      background: rgba(255, 255, 255, 0.68);
       border-color: rgba(15, 23, 42, 0.12);
-      margin-top: 1.1rem;
+      margin-top: 0.7rem;
+      padding: 0.55rem 0.8rem;
+      font-size: 0.74rem;
     }
 
     /* Brand Header */
     .brand-badge {
-      width: 44px;
-      height: 44px;
+      width: 36px;
+      height: 36px;
       background-color: rgba(230, 244, 241, 0.92);
       color: var(--auth-brand);
-      border-radius: 12px;
+      border-radius: 10px;
       display: flex;
       align-items: center;
       justify-content: center;
-      font-size: 1.35rem;
-      margin: 0 auto 0.55rem auto;
+      font-size: 1.15rem;
+      margin: 0 auto 0.35rem auto;
     }
 
     .auth-title {
       font-weight: 800;
-      font-size: 1.3rem;
-      letter-spacing: -0.5px;
+      font-size: 1.16rem;
+      letter-spacing: -0.4px;
       color: var(--text-primary);
-      margin-bottom: 0.15rem;
+      margin-bottom: 0.1rem;
     }
 
     .auth-subtitle {
-      font-size: 0.81rem;
+      font-size: 0.76rem;
       color: #475569;
     }
 
+    .auth-brand-header {
+      margin-bottom: 0.7rem;
+    }
+
+    /* Keep floating AI assistant compact on login so it never overlaps the form */
+    .utc-ai-launcher {
+      bottom: 14px;
+      right: 14px;
+    }
+
+    .utc-ai-btn {
+      width: 48px;
+      height: 48px;
+      font-size: 20px;
+    }
+
+    .utc-ai-pill-label {
+      opacity: 0;
+      pointer-events: none;
+      transform: translateX(6px);
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+
+    .utc-ai-launcher:hover .utc-ai-pill-label {
+      opacity: 1;
+      transform: translateX(0);
+    }
+
     @media (max-width: 1080px) {
+      html,
+      body {
+        height: auto;
+        overflow-y: auto;
+      }
+
       .auth-wrapper {
-        padding: 1.25rem 1rem;
+        height: auto;
+        align-items: flex-start;
+        padding: 1.25rem 1rem 5rem;
       }
 
       .auth-viewport {
@@ -1246,6 +1314,12 @@ try {
       .auth-card-wrap {
         order: 1;
         justify-content: center;
+      }
+
+      .auth-card,
+      .auth-notice-board {
+        max-height: none;
+        overflow: visible;
       }
 
       .auth-card {
@@ -1278,10 +1352,10 @@ try {
     /* Navigation Tab Pills */
     .auth-nav-pills {
       background: rgba(241, 245, 249, 0.8);
-      border-radius: 12px;
-      padding: 4px;
+      border-radius: 11px;
+      padding: 3px;
       display: flex;
-      margin-bottom: 1.25rem;
+      margin-bottom: 0.85rem;
       border: 1px solid rgba(15, 23, 42, 0.08);
       gap: 3px;
     }
@@ -1292,16 +1366,16 @@ try {
       border: none;
       background: transparent;
       color: var(--text-secondary);
-      font-size: 0.82rem;
+      font-size: 0.79rem;
       font-weight: 600;
-      padding: 0.55rem 0.4rem;
-      border-radius: 9px;
+      padding: 0.44rem 0.35rem;
+      border-radius: 8px;
       cursor: pointer;
       transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
       display: flex;
       align-items: center;
       justify-content: center;
-      gap: 6px;
+      gap: 5px;
       text-decoration: none;
     }
 
@@ -1340,12 +1414,12 @@ try {
 
     /* Form Inputs */
     .form-label {
-      font-size: 0.78rem;
+      font-size: 0.73rem;
       font-weight: 700;
       text-transform: uppercase;
-      letter-spacing: 0.5px;
+      letter-spacing: 0.45px;
       color: var(--text-secondary);
-      margin-bottom: 0.35rem;
+      margin-bottom: 0.25rem;
     }
 
     .input-group {
@@ -1365,15 +1439,15 @@ try {
       background-color: #f8fafc;
       border: none;
       color: #94a3b8;
-      font-size: 0.95rem;
-      padding-left: 0.85rem;
-      padding-right: 0.85rem;
+      font-size: 0.88rem;
+      padding-left: 0.75rem;
+      padding-right: 0.75rem;
     }
 
     .form-control {
       border: none;
-      font-size: 0.9rem;
-      padding: 0.65rem 0.75rem;
+      font-size: 0.86rem;
+      padding: 0.5rem 0.7rem;
       color: var(--text-primary);
       box-shadow: none !important;
     }
@@ -1404,8 +1478,8 @@ try {
       border: 1px solid var(--auth-brand);
       color: #ffffff;
       font-weight: 700;
-      font-size: 0.92rem;
-      padding: 0.72rem 1.25rem;
+      font-size: 0.88rem;
+      padding: 0.58rem 1.1rem;
       border-radius: 10px;
       width: 100%;
       display: flex;
@@ -1688,7 +1762,7 @@ $incStatusLabels = [
         <div class="auth-card">
       
       <!-- Brand Header -->
-      <div class="text-center mb-3">
+      <div class="text-center auth-brand-header">
         <div class="brand-badge">
           <i class="fa-solid fa-shield-halved"></i>
         </div>
@@ -1749,7 +1823,7 @@ $incStatusLabels = [
           <?php endif; ?>
 
           <!-- Username or Email -->
-          <div class="mb-3">
+          <div class="mb-2">
             <label for="login_account" class="form-label">Tên đăng nhập hoặc Email</label>
             <div class="input-group">
               <span class="input-group-text"><i class="fa-regular fa-user"></i></span>
@@ -1767,7 +1841,7 @@ $incStatusLabels = [
           </div>
 
           <!-- Password with Eye Toggle -->
-          <div class="mb-3">
+          <div class="mb-2">
             <div class="d-flex justify-content-between align-items-center">
               <label for="login_password" class="form-label mb-0">Mật khẩu</label>
             </div>
@@ -1789,7 +1863,7 @@ $incStatusLabels = [
           </div>
 
           <!-- Remember Me & Forgot Password Link -->
-          <div class="d-flex justify-content-between align-items-center mb-4">
+          <div class="d-flex justify-content-between align-items-center mb-3">
             <div class="form-check small">
               <input class="form-check-input" type="checkbox" name="remember_me" id="remember_me" value="1" />
               <label class="form-check-label text-secondary user-select-none" for="remember_me">
@@ -1808,7 +1882,7 @@ $incStatusLabels = [
           </button>
 
           <!-- Switch to Register -->
-          <div class="text-center mt-3 small text-muted">
+          <div class="text-center mt-2 small text-muted">
             Chưa có tài khoản sinh viên? 
             <a href="javascript:void(0)" onclick="switchAuthTab('register')" class="fw-700 text-decoration-none" style="color:var(--auth-brand)">
               Đăng ký tài khoản Sinh viên
@@ -1950,7 +2024,7 @@ $incStatusLabels = [
                 autocomplete="email"
               />
             </div>
-            <div id="reg-email-hint" class="form-text small text-muted mt-1">Cấu trúc: <code>&lt;tên&gt;&lt;chữ cái đầu họ đệm&gt;&lt;4 số cuối MSSV&gt;@ut.edu.vn</code> (VD: <code>annv0123@ut.edu.vn</code>)</div>
+            <div id="reg-email-hint" class="form-text small text-muted mt-1 d-none">Cấu trúc: <code>&lt;tên&gt;&lt;chữ cái đầu họ đệm&gt;&lt;4 số cuối MSSV&gt;@ut.edu.vn</code> (VD: <code>annv0123@ut.edu.vn</code>)</div>
           </div>
 
           <!-- Password with Strength Meter -->

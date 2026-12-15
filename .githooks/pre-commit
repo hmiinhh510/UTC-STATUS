@@ -1,0 +1,13 @@
+#!/bin/sh
+# Cháº·n commit trá»±c tiáº¿p lÃªn nhÃ¡nh main (báº¯t buá»™c táº¡o nhÃ¡nh riÃªng vÃ  má»Ÿ Pull Request)
+
+branch="$(git symbolic-ref --short HEAD 2>/dev/null || true)"
+
+if [ "$branch" = "main" ] || [ "$branch" = "master" ]; then
+  echo ""
+  echo "âŒ [BLOCKED] KhÃ´ng Ä‘Æ°á»£c commit trá»±c tiáº¿p vÃ o nhÃ¡nh '$branch'!"
+  echo "ðŸ‘‰ HÃ£y táº¡o nhÃ¡nh riÃªng rá»“i má»Ÿ Pull Request:"
+  echo "   git checkout -b feat/<ten-tinh-nang>"
+  echo ""
+  exit 1
+fi

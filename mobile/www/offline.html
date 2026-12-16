@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Mất kết nối – UTH STATUS</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #f6f7f9;
+      color: #111827;
+    }
+    .card {
+      width: 100%;
+      max-width: 390px;
+      background: #ffffff;
+      border: 1px solid #e5e7eb;
+      border-top: 4px solid #0f6e66;
+      border-radius: 12px;
+      padding: 26px 22px;
+      text-align: center;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+    }
+    .logo { display: inline-flex; padding: 8px 14px; border: 1px solid #d1d5db; border-radius: 10px; margin-bottom: 14px; }
+    .logo img { height: 24px; width: auto; display: block; }
+    h1 { font-size: 1.15rem; margin: 0 0 8px; }
+    p { font-size: 0.9rem; line-height: 1.5; color: #6b7280; margin: 0 0 18px; }
+    button {
+      width: 100%;
+      padding: 12px 16px;
+      border: 0;
+      border-radius: 8px;
+      background: #0f6e66;
+      color: #ffffff;
+      font-size: 0.95rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="logo"><img src="uth-mark.png" alt="Logo UTH" /></div>
+    <h1>Không có kết nối Internet</h1>
+    <p>Vui lòng bật Wi-Fi hoặc dữ liệu di động 4G/5G và thử tải lại ứng dụng <strong>UTH STATUS</strong>.</p>
+    <button type="button" onclick="window.location.href='https://uth.up.railway.app'">Thử kết nối lại</button>
+  </div>
+</body>
+</html>

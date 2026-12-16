@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">UTH STATUS</string>
+    <string name="title_activity_main">UTH STATUS</string>
+    <string name="package_name">vn.edu.uth.status</string>
+    <string name="custom_url_scheme">vn.edu.uth.status</string>
+</resources>

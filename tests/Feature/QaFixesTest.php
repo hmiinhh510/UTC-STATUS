@@ -251,5 +251,43 @@ class QaFixesTest extends TestCase
         $this->assertStringContainsString('Hạn sử dụng', $html);
         $this->assertStringContainsString('modalViewFifoDetail', $html);
         $this->assertStringContainsString('Xuất Excel', $html);
+        $this->assertStringContainsString('adminMobileBottomNav', $html);
+        $this->assertStringContainsString('manifest.json', $html);
+    }
+
+    public function testPwaAssetsAndStudentMobileBottomNavigationArePresent(): void
+    {
+        $root = dirname(__DIR__, 2);
+        foreach ([
+            'manifest.json',
+            'sw.js',
+            'offline.html',
+            'favicon.ico',
+            'assets/img/icons/icon-192.png',
+            'assets/img/icons/icon-512.png',
+            'assets/img/icons/icon-maskable-512.png',
+            'assets/img/icons/apple-touch-icon.png',
+        ] as $relPath) {
+            $this->assertTrue(is_file($root . '/' . $relPath), "Thiếu tệp PWA: {$relPath}");
+        }
+
+        $manifest = json_decode((string) file_get_contents($root . '/manifest.json'), true);
+        $this->assertTrue(is_array($manifest));
+        $this->assertSame('standalone', $manifest['display'] ?? null);
+
+        $stuRes = $this->callEndpoint('index.php', [], [], [
+            'admin_id'   => 3,
+            'admin_name' => 'Sinh viên Test',
+            'admin_role' => 'student',
+        ], 'GET');
+        $stuHtml = $stuRes['stdout'];
+        $this->assertSame(200, $stuRes['http_code']);
+        $this->assertStringContainsString('uthMobileBottomNav', $stuHtml);
+        $this->assertStringContainsString('uthPwaInstallBar', $stuHtml);
+        $this->assertStringContainsString('manifest.json', $stuHtml);
+
+        $loginRes = $this->callEndpoint('admin/login.php', [], [], [], 'GET');
+        $this->assertSame(200, $loginRes['http_code']);
+        $this->assertStringContainsString('manifest.json', $loginRes['stdout']);
     }
 }

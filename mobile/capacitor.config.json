@@ -1,0 +1,28 @@
+{
+  "appId": "vn.edu.uth.status",
+  "appName": "UTH STATUS",
+  "webDir": "www",
+  "server": {
+    "url": "https://uth.up.railway.app",
+    "cleartext": false,
+    "androidScheme": "https",
+    "errorPath": "offline.html"
+  },
+  "android": {
+    "allowMixedContent": false,
+    "backgroundColor": "#0F6E66"
+  },
+  "plugins": {
+    "StatusBar": {
+      "style": "LIGHT",
+      "backgroundColor": "#0F6E66",
+      "overlaysWebView": false
+    },
+    "SplashScreen": {
+      "launchShowDuration": 800,
+      "backgroundColor": "#0F6E66",
+      "showSpinner": true,
+      "spinnerColor": "#FFFFFF"
+    }
+  }
+}

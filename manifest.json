@@ -1,0 +1,47 @@
+{
+  "id": "/index.php",
+  "name": "UTH STATUS – Trạng thái dịch vụ CNTT",
+  "short_name": "UTH STATUS",
+  "description": "Ứng dụng theo dõi trạng thái dịch vụ CNTT, lịch bảo trì và báo cáo sự cố Trường Đại học Giao thông Vận tải TP.HCM (UTH).",
+  "lang": "vi",
+  "dir": "ltr",
+  "start_url": "/index.php",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "theme_color": "#0F6E66",
+  "background_color": "#F6F7F9",
+  "categories": ["education", "utilities"],
+  "icons": [
+    {
+      "src": "/assets/img/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/img/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/img/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Báo cáo sự cố",
+      "short_name": "Báo sự cố",
+      "url": "/index.php?open=report"
+    },
+    {
+      "name": "Lịch bảo trì",
+      "short_name": "Bảo trì",
+      "url": "/index.php?open=maintenances"
+    }
+  ]
+}

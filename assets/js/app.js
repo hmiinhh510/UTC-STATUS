@@ -2170,3 +2170,103 @@ if (typeof window.toggleUtcTheme !== 'function') {
     localStorage.setItem('utc_theme', newTheme);
   };
 }
+
+function setMobileNavActive(key) {
+  document.querySelectorAll('#uthMobileBottomNav .uth-bottom-nav-item').forEach((item) => {
+    item.classList.toggle('active', item.getAttribute('data-mobile-nav') === key);
+  });
+}
+
+function handleMobileNavAction(key, btnEl) {
+  setMobileNavActive(key);
+  if (key === 'status') {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    const list = document.getElementById('liveServicesList');
+    if (list && window.scrollY > 120) {
+      list.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    return;
+  }
+  if (key === 'maintenance') {
+    openMaintenancesModal();
+    return;
+  }
+  if (key === 'report') {
+    if (typeof openUserReportingModal === 'function') {
+      openUserReportingModal();
+    } else {
+      openIncidentReportModal();
+    }
+    return;
+  }
+  if (key === 'alerts') {
+    if (typeof openAlertsSubscribeModal === 'function') {
+      openAlertsSubscribeModal();
+    } else {
+      const subEl = document.getElementById('modalSubscribe');
+      if (subEl && window.bootstrap && bootstrap.Modal) {
+        bootstrap.Modal.getOrCreateInstance(subEl).show();
+      }
+    }
+    return;
+  }
+  if (key === 'ai') {
+    if (typeof window.utcAiToggle === 'function') {
+      window.utcAiToggle();
+    }
+  }
+}
+
+window.handleMobileNavAction = handleMobileNavAction;
+
+(function initPwaMobileExperience() {
+  let deferredInstallPrompt = null;
+
+  document.addEventListener('DOMContentLoaded', () => {
+    const params = new URLSearchParams(window.location.search);
+    const openTarget = params.get('open');
+    if (openTarget === 'report') {
+      setTimeout(() => handleMobileNavAction('report'), 250);
+    } else if (openTarget === 'maintenances') {
+      setTimeout(() => handleMobileNavAction('maintenance'), 250);
+    }
+
+    const bar = document.getElementById('uthPwaInstallBar');
+    const installBtn = document.getElementById('btnPwaInstallNow');
+    const dismissBtn = document.getElementById('btnPwaInstallDismiss');
+    const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    const isCapacitor = !!window.Capacitor;
+
+    if (bar && installBtn && dismissBtn && !isStandalone && !isCapacitor) {
+      installBtn.addEventListener('click', async () => {
+        if (!deferredInstallPrompt) return;
+        deferredInstallPrompt.prompt();
+        try { await deferredInstallPrompt.userChoice; } catch (e) {}
+        deferredInstallPrompt = null;
+        bar.classList.add('d-none');
+      });
+
+      dismissBtn.addEventListener('click', () => {
+        bar.classList.add('d-none');
+        try { localStorage.setItem('uth_pwa_dismissed', '1'); } catch (e) {}
+      });
+    }
+  });
+
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    const isDismissed = (() => {
+      try { return localStorage.getItem('uth_pwa_dismissed') === '1'; } catch (err) { return false; }
+    })();
+    const bar = document.getElementById('uthPwaInstallBar');
+    if (bar && !isDismissed) {
+      bar.classList.remove('d-none');
+    }
+  });
+
+  window.addEventListener('appinstalled', () => {
+    deferredInstallPrompt = null;
+    document.getElementById('uthPwaInstallBar')?.classList.add('d-none');
+  });
+})();

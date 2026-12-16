@@ -947,9 +947,16 @@ try {
 <html lang="vi">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Cổng Xác Thực – UTH STATUS</title>
   <meta name="robots" content="noindex, nofollow" />
+  <meta name="theme-color" content="#0F6E66" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <link rel="manifest" href="../manifest.json" />
+  <link rel="icon" type="image/x-icon" href="../favicon.ico" />
+  <link rel="apple-touch-icon" sizes="180x180" href="../assets/img/icons/apple-touch-icon.png" />
   
   <!-- CSS Frameworks & Typography -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" />
@@ -1382,6 +1389,11 @@ try {
 
       .auth-card {
         padding: 1.5rem 1.25rem;
+      }
+
+      .form-control,
+      .form-select {
+        font-size: 16px !important;
       }
     }
 
@@ -2648,5 +2660,12 @@ $incStatusLabels = [
   </script>
   <!-- AI Assistant Chatbot JS -->
   <script src="../assets/js/ai_chat.js?v=1.0"></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('../sw.js', { scope: '../' }).catch(function () {});
+      });
+    }
+  </script>
 </body>
 </html>

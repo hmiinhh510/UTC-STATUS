@@ -1799,9 +1799,16 @@ $aiSettings = loadAiSettings();
 <html lang="vi">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Admin Dashboard – UTH STATUS Management</title>
   <meta name="robots" content="noindex, nofollow" />
+  <meta name="theme-color" content="#0F6E66" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <link rel="manifest" href="../manifest.json" />
+  <link rel="icon" type="image/x-icon" href="../favicon.ico" />
+  <link rel="apple-touch-icon" sizes="180x180" href="../assets/img/icons/apple-touch-icon.png" />
   <!-- Bootstrap 5.3 CDN -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" />
   <!-- Font Awesome 6 -->
@@ -1813,7 +1820,7 @@ $aiSettings = loadAiSettings();
   <!-- AI Chatbot Stylesheet -->
   <link rel="stylesheet" href="../assets/css/ai_chat.css?v=2.0" />
   <!-- Admin Dashboard Stylesheet -->
-  <link rel="stylesheet" href="../assets/css/admin.css?v=3.1" />
+  <link rel="stylesheet" href="../assets/css/admin.css?v=3.2" />
 </head>
 <body class="admin-dashboard">
 
@@ -1967,7 +1974,8 @@ $aiSettings = loadAiSettings();
                       class="btn btn-sm <?= $isTopLocked ? 'btn-danger' : 'btn-outline-danger' ?> fw-700 d-inline-flex align-items-center gap-1"
                       title="<?= $isTopLocked ? 'Đang bật Khóa tổng bảo trì — Bấm để mở khóa lại trang' : 'Khóa tổng ngay toàn bộ đường link công khai khi bảo trì hệ thống' ?>">
                 <i class="fa-solid <?= $isTopLocked ? 'fa-lock-open' : 'fa-lock' ?>"></i>
-                <span><?= $isTopLocked ? 'Đang Khóa tổng (Mở)' : 'Khóa tổng' ?></span>
+                <span class="d-none d-sm-inline"><?= $isTopLocked ? 'Đang Khóa tổng (Mở)' : 'Khóa tổng' ?></span>
+                <span class="d-sm-none"><?= $isTopLocked ? 'Mở khóa' : 'Khóa' ?></span>
               </button>
             </form>
           <?php endif; ?>
@@ -4176,6 +4184,30 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
     </div>
   </div>
 
+  <!-- Admin Mobile Bottom Quick Navigation (< 992px) -->
+  <nav id="adminMobileBottomNav" class="adm-mobile-bottom-nav d-lg-none" aria-label="Điều hướng nhanh Quản trị">
+    <button type="button" class="adm-bottom-nav-item active" data-adm-nav="#tab-services" onclick="adminMobileNav('#tab-services', this)">
+      <i class="fa-solid fa-server"></i>
+      <span>Dịch vụ</span>
+    </button>
+    <button type="button" class="adm-bottom-nav-item" data-adm-nav="#tab-incidents" onclick="adminMobileNav('#tab-incidents', this)">
+      <i class="fa-solid fa-triangle-exclamation"></i>
+      <span>Sự cố</span>
+    </button>
+    <button type="button" class="adm-bottom-nav-item" data-adm-nav="#tab-maintenances" onclick="adminMobileNav('#tab-maintenances', this)">
+      <i class="fa-solid fa-screwdriver-wrench"></i>
+      <span>Bảo trì</span>
+    </button>
+    <button type="button" class="adm-bottom-nav-item" data-adm-nav="#tab-fifo-incidents" onclick="adminMobileNav('#tab-fifo-incidents', this)">
+      <i class="fa-solid fa-list-ol"></i>
+      <span>FIFO</span>
+    </button>
+    <button type="button" class="adm-bottom-nav-item" data-adm-nav="menu" onclick="toggleAdminSidebar()">
+      <i class="fa-solid fa-bars"></i>
+      <span>Menu</span>
+    </button>
+  </nav>
+
   <!-- ══════════════════════════════════════════════════════════
      MODALS
   ══════════════════════════════════════════════════════════ -->
@@ -5298,14 +5330,37 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
   (function initAdminTheme() {
     const curTheme = localStorage.getItem('utc_theme') || 'light';
     applyUtcTheme(curTheme);
+    window.adminMobileNav = function(targetSelector, btn) {
+      if (typeof switchAdminTab === 'function') {
+        switchAdminTab(targetSelector);
+      }
+      document.querySelectorAll('#adminMobileBottomNav .adm-bottom-nav-item').forEach(el => {
+        el.classList.toggle('active', el.getAttribute('data-adm-nav') === targetSelector);
+      });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+
     document.addEventListener('DOMContentLoaded', () => {
       initAdminTabHashNavigation();
       filterAuditTable(true);
+      document.querySelectorAll('#adminTabs button[data-bs-toggle="pill"]').forEach(btn => {
+        btn.addEventListener('shown.bs.tab', (e) => {
+          const target = e.target.getAttribute('data-bs-target');
+          document.querySelectorAll('#adminMobileBottomNav .adm-bottom-nav-item').forEach(el => {
+            el.classList.toggle('active', el.getAttribute('data-adm-nav') === target);
+          });
+        });
+      });
     });
     window.addEventListener('hashchange', () => {
       if (window.location.hash) switchAdminTab(window.location.hash);
     });
   })();
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('../sw.js', { scope: '../' }).catch(function () {});
+    });
+  }
   </script>
   <!-- AI Assistant Chatbot JS -->
   <script src="../assets/js/ai_chat.js?v=1.0"></script>

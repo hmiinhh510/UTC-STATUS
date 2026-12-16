@@ -123,10 +123,18 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
 
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>UTH STATUS – Trạng thái dịch vụ Đại học GTVT (UTH)</title>
   <meta name="description"
     content="Trang trạng thái dịch vụ CNTT theo thời gian thực Trường Đại học Giao thông Vận tải (UTH)." />
+  <meta name="theme-color" content="#0F6E66" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="UTH STATUS" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/x-icon" href="favicon.ico" />
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/img/icons/apple-touch-icon.png" />
   <!-- Google Fonts: Plus Jakarta Sans (chuẩn tiếng Việt) -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -140,7 +148,7 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
   <!-- AI Chatbot Stylesheet -->
   <link rel="stylesheet" href="assets/css/ai_chat.css?v=2.0" />
   <!-- Modern Dashboard Stylesheet -->
-  <link rel="stylesheet" href="assets/css/uth-modern.css?v=2.2" />
+  <link rel="stylesheet" href="assets/css/uth-modern.css?v=2.3" />
   <script>
     function applyUtcTheme(theme) {
       var isDark = (theme === 'dark');
@@ -456,6 +464,23 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
 
       <!-- MAIN WORKSPACE -->
       <main class="uth-workspace">
+        <!-- Mobile / PWA Install Banner (chỉ hiện khi trình duyệt hỗ trợ cài app) -->
+        <div id="uthPwaInstallBar" class="uth-pwa-banner d-none" role="region" aria-label="Cài đặt ứng dụng UTH STATUS">
+          <div class="d-flex align-items-center gap-2 min-w-0">
+            <img src="assets/img/icons/icon-192.png" alt="UTH STATUS" class="uth-pwa-banner-icon" />
+            <div class="min-w-0">
+              <div class="uth-pwa-banner-title">Cài đặt UTH STATUS lên điện thoại</div>
+              <div class="uth-pwa-banner-sub">Mở nhanh 1 chạm như ứng dụng di động</div>
+            </div>
+          </div>
+          <div class="d-flex align-items-center gap-2 flex-shrink-0">
+            <button type="button" id="btnPwaInstallNow" class="btn btn-sm btn-teal px-3">Cài App</button>
+            <button type="button" id="btnPwaInstallDismiss" class="btn btn-sm btn-outline-secondary" aria-label="Đóng gợi ý cài ứng dụng">
+              <i class="fa-solid fa-xmark"></i>
+            </button>
+          </div>
+        </div>
+
         <?php if (!empty($siteLockState['locked']) && $adminRole === 'admin'): ?>
           <div class="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3 shadow-sm" role="alert">
             <div>
@@ -698,6 +723,32 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
 
     </div>
   </div>
+
+  <!-- Mobile Bottom Navigation Bar (< 992px) -->
+  <nav id="uthMobileBottomNav" class="uth-mobile-bottom-nav d-lg-none" aria-label="Điều hướng ứng dụng di động">
+    <button type="button" class="uth-bottom-nav-item active" data-mobile-nav="status" onclick="handleMobileNavAction('status', this)">
+      <i class="fa-solid fa-signal"></i>
+      <span>Trạng thái</span>
+    </button>
+    <button type="button" class="uth-bottom-nav-item" data-mobile-nav="maintenance" onclick="handleMobileNavAction('maintenance', this)">
+      <i class="fa-regular fa-calendar-check"></i>
+      <span>Bảo trì</span>
+    </button>
+    <button type="button" class="uth-bottom-nav-item is-cta" data-mobile-nav="report" onclick="handleMobileNavAction('report', this)">
+      <span class="uth-bottom-cta-pill">
+        <i class="fa-solid fa-triangle-exclamation"></i>
+      </span>
+      <span>Báo sự cố</span>
+    </button>
+    <button type="button" class="uth-bottom-nav-item" data-mobile-nav="alerts" onclick="handleMobileNavAction('alerts', this)">
+      <i class="fa-regular fa-bell"></i>
+      <span>Thông báo</span>
+    </button>
+    <button type="button" class="uth-bottom-nav-item" data-mobile-nav="ai" onclick="handleMobileNavAction('ai', this)">
+      <i class="fa-solid fa-robot"></i>
+      <span>Trợ lý AI</span>
+    </button>
+  </nav>
 
   <!-- ══════════════════════════════════════════════════════════
      MODALS (CLICK ON ANY FEATURE TO SHOW DETAIL)
@@ -1212,9 +1263,16 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
   <!-- Bootstrap 5 Bundle JS -->
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <!-- Application JS -->
-  <script src="assets/js/app.js?v=4.1"></script>
+  <script src="assets/js/app.js?v=4.2"></script>
   <!-- AI Assistant Chatbot JS -->
   <script src="assets/js/ai_chat.js?v=1.1"></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('sw.js', { scope: './' }).catch(function () {});
+      });
+    }
+  </script>
 </body>
 
 </html>

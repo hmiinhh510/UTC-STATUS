@@ -305,17 +305,18 @@ function renderMaintenanceLockPage(
     $endIso        = $endRaw !== '' && strtotime($endRaw) !== false ? date('c', strtotime($endRaw)) : '';
 
     $safeAdminUrl = htmlspecialchars($adminLoginUrl, ENT_QUOTES, 'UTF-8');
-    $logoUrl      = htmlspecialchars($assetPrefix . 'assets/img/uth-logo.jpg', ENT_QUOTES, 'UTF-8');
-    $faviconUrl   = htmlspecialchars($assetPrefix . 'assets/favicon.svg', ENT_QUOTES, 'UTF-8');
+    $logoUrl      = htmlspecialchars($assetPrefix . 'assets/img/uth-mark.png', ENT_QUOTES, 'UTF-8');
+    $faviconUrl   = htmlspecialchars($assetPrefix . 'favicon.ico', ENT_QUOTES, 'UTF-8');
 
     echo <<<HTML
 <!DOCTYPE html>
 <html lang="vi">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0F6E66" />
   <title>Đang Bảo Trì Hệ Thống – UTH STATUS</title>
-  <link rel="icon" type="image/svg+xml" href="{$faviconUrl}" />
+  <link rel="icon" type="image/x-icon" href="{$faviconUrl}" />
   <style>
     :root {
       --uth-teal: #00696b;

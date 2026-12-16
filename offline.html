@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0F6E66" />
+  <title>Mất kết nối – UTH STATUS</title>
+  <link rel="icon" type="image/x-icon" href="/favicon.ico" />
+  <style>
+    :root {
+      --bg: #f6f7f9;
+      --card: #ffffff;
+      --border: #e5e7eb;
+      --text: #111827;
+      --muted: #6b7280;
+      --brand: #0f6e66;
+      --brand-hover: #0b5a53;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #121417;
+        --card: #1a1d21;
+        --border: #2e333b;
+        --text: #eceff4;
+        --muted: #848d9a;
+        --brand: #38a89d;
+        --brand-hover: #2b8e84;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    .offline-card {
+      width: 100%;
+      max-width: 420px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-top: 4px solid var(--brand);
+      border-radius: 12px;
+      padding: 28px 24px;
+      text-align: center;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+    }
+    .logo-tile {
+      display: inline-flex;
+      padding: 8px 14px;
+      border-radius: 10px;
+      background: #ffffff;
+      border: 1px solid #d1d5db;
+      margin-bottom: 16px;
+    }
+    .logo-tile img { height: 24px; width: auto; display: block; }
+    h1 { font-size: 1.2rem; margin: 0 0 8px; }
+    p { font-size: 0.92rem; line-height: 1.5; color: var(--muted); margin: 0 0 20px; }
+    .btn-retry {
+      display: inline-block;
+      width: 100%;
+      padding: 12px 16px;
+      border: none;
+      border-radius: 8px;
+      background: var(--brand);
+      color: #ffffff;
+      font-size: 0.95rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn-retry:hover { background: var(--brand-hover); }
+  </style>
+</head>
+<body>
+  <div class="offline-card">
+    <div class="logo-tile">
+      <img src="/assets/img/uth-mark.png" alt="Logo UTH" onerror="this.style.display='none'" />
+    </div>
+    <h1>Không có kết nối Internet</h1>
+    <p>Ứng dụng <strong>UTH STATUS</strong> cần kết nối mạng (Wi-Fi hoặc 4G/5G) để đồng bộ trạng thái các hệ thống CNTT theo thời gian thực.</p>
+    <button type="button" class="btn-retry" onclick="window.location.reload()">Thử kết nối lại</button>
+  </div>
+</body>
+</html>

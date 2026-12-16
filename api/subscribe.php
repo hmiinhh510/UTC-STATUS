@@ -4,6 +4,49 @@
 declare(strict_types=1);
 require_once __DIR__ . '/auth_guard.php';
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../config/smtp_mailer.php';
+
+/**
+ * Gửi email kèm liên kết xác thực đăng ký nhận thông báo tự động.
+ *
+ * @return array{ok:bool, transport:string, error:?string}
+ */
+function sendSubscriptionVerifyEmail(string $toEmail, string $verifyUrl): array
+{
+    $safeEmail = htmlspecialchars($toEmail, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    $safeUrl   = htmlspecialchars($verifyUrl, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    $subject   = '[UTH STATUS] Xác nhận đăng ký tự động nhận thông báo';
+    $htmlBody  = <<<HTML
+<!DOCTYPE html>
+<html lang="vi">
+<head><meta charset="UTF-8" /></head>
+<body style="margin:0;padding:24px;background:#f4f7f9;font-family:Arial,Helvetica,sans-serif;color:#111827;">
+  <div style="max-width:540px;margin:0 auto;background:#ffffff;border:1px solid #e5e7eb;border-radius:12px;overflow:hidden;">
+    <div style="background:#00696b;color:#ffffff;padding:18px 24px;">
+      <div style="font-size:18px;font-weight:700;">UTH STATUS</div>
+      <div style="font-size:13px;opacity:0.9;">Cổng Đăng Ký Tự Động Nhận Thông Báo — ĐH GTVT TP.HCM</div>
+    </div>
+    <div style="padding:24px;">
+      <p style="margin:0 0 12px 0;font-size:14px;">Xin chào,</p>
+      <p style="margin:0 0 16px 0;font-size:14px;line-height:1.5;">
+        Địa chỉ email <strong>{$safeEmail}</strong> vừa đăng ký tự động nhận thông báo sự cố và lịch bảo trì từ hệ thống <strong>UTH STATUS</strong>.
+      </p>
+      <div style="margin:22px 0;text-align:center;">
+        <a href="{$safeUrl}" target="_blank" style="display:inline-block;background:#00696b;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;padding:12px 24px;border-radius:10px;">
+          Xác nhận đăng ký nhận thông báo
+        </a>
+      </div>
+      <p style="margin:0;font-size:12px;color:#6b7280;word-break:break-all;">
+        Hoặc sao chép liên kết sau vào trình duyệt: {$safeUrl}
+      </p>
+    </div>
+  </div>
+</body>
+</html>
+HTML;
+
+    return sendAppEmail($toEmail, 'Thành viên UTH', $subject, $htmlBody);
+}
 
 header('Content-Type: application/json; charset=utf-8');
 header('Access-Control-Allow-Origin: *');
@@ -65,18 +108,7 @@ try {
     $stmtCheck->execute([':ep' => $endpoint]);
     $existing = $stmtCheck->fetch();
 
-    $configuredBaseUrl = rtrim((string) (getenv('UTH_STATUS_BASE_URL') ?: getenv('UTC_STATUS_BASE_URL') ?: ''), '/');
-    if ($configuredBaseUrl !== '') {
-        $baseUrl = $configuredBaseUrl;
-    } else {
-        $protocol = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
-        $serverName = $_SERVER['SERVER_NAME'] ?? 'localhost';
-        $serverPort = (int) ($_SERVER['SERVER_PORT'] ?? ($protocol === 'https' ? 443 : 80));
-        $defaultPort = $protocol === 'https' ? 443 : 80;
-        $portSuffix = $serverPort === $defaultPort ? '' : ':' . $serverPort;
-        $applicationPath = rtrim(dirname(dirname($_SERVER['SCRIPT_NAME'] ?? '/')), '/\\');
-        $baseUrl = "{$protocol}://{$serverName}{$portSuffix}{$applicationPath}";
-    }
+    $baseUrl = detectAppBaseUrl();
 
     $baseUrlParts = parse_url($baseUrl);
     if (
@@ -105,11 +137,18 @@ try {
             $stmtUpdate = $pdo->prepare('UPDATE subscriptions SET token = :token, type = :type WHERE id = :id');
             $stmtUpdate->execute([':token' => $token, ':type' => $type, ':id' => $existing['id']]);
             $verifyUrl = "{$baseUrl}/verify.php?token={$token}";
+            $mailRes = $type === 'email'
+                ? sendSubscriptionVerifyEmail($endpoint, $verifyUrl)
+                : ['ok' => false, 'transport' => 'slack', 'error' => null];
 
             jsonOut(200, [
                 'success' => true,
                 'verified' => false,
-                'message' => 'Đăng ký nhận thông báo thành công! Vui lòng truy cập liên kết kích hoạt để hoàn tất xác minh email.',
+                'email_sent' => $type === 'email' && !empty($mailRes['ok']) && in_array($mailRes['transport'], ['http_relay', 'smtp'], true),
+                'transport' => (string) ($mailRes['transport'] ?? 'none'),
+                'message' => ($type === 'email' && !empty($mailRes['ok']) && in_array($mailRes['transport'], ['http_relay', 'smtp'], true))
+                    ? "Đã gửi email xác nhận tới {$endpoint}. Vui lòng kiểm tra hộp thư (hoặc bấm nút kích hoạt bên dưới)."
+                    : 'Đăng ký nhận thông báo thành công! Vui lòng truy cập liên kết kích hoạt bên dưới để hoàn tất xác minh email.',
                 'verification_url' => $verifyUrl,
                 'type' => $type
             ]);
@@ -128,24 +167,35 @@ try {
         ]);
 
         $verifyUrl = "{$baseUrl}/verify.php?token={$token}";
+        $mailRes = $type === 'email'
+            ? sendSubscriptionVerifyEmail($endpoint, $verifyUrl)
+            : ['ok' => false, 'transport' => 'slack', 'error' => null];
 
         // Ghi nhật ký hệ thống
         $subId = (int) $pdo->lastInsertId();
+        $actorUsername = trim((string) ($_SESSION['admin_username'] ?? $_SESSION['admin_name'] ?? 'Student'));
         $stmtLog = $pdo->prepare(
-            'INSERT INTO activity_logs (username, action, target_type, target_id, details, ip_address, created_at)
-             VALUES ("Guest", "subscribe", "subscription", :sid, :details, :ip, NOW())'
+            'INSERT INTO activity_logs (user_id, username, action, target_type, target_id, details, ip_address, created_at)
+             VALUES (:uid, :uname, "subscribe", "subscription", :sid, :details, :ip, NOW())'
         );
         $ip = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
         $stmtLog->execute([
+            ':uid' => isset($_SESSION['admin_id']) ? (int) $_SESSION['admin_id'] : null,
+            ':uname' => $actorUsername !== '' ? $actorUsername : 'Student',
             ':sid' => $subId,
-            ':details' => "Đăng ký nhận thông báo mới ({$type}): {$endpoint} (Chờ xác minh)",
+            ':details' => "Đăng ký tự động nhận thông báo ({$type}): {$endpoint} (Chờ xác minh)",
             ':ip' => $ip
         ]);
 
+        $emailDispatched = $type === 'email' && !empty($mailRes['ok']) && in_array($mailRes['transport'], ['http_relay', 'smtp'], true);
         jsonOut(200, [
             'success' => true,
             'verified' => false,
-            'message' => 'Đăng ký thành công! Để tránh thư rác, vui lòng bấm vào liên kết kích hoạt bên dưới để xác minh email.',
+            'email_sent' => $emailDispatched,
+            'transport' => (string) ($mailRes['transport'] ?? 'none'),
+            'message' => $emailDispatched
+                ? "Đăng ký thành công! Hệ thống đã gửi liên kết xác nhận tới {$endpoint} (bạn cũng có thể bấm nút kích hoạt ngay bên dưới)."
+                : 'Đăng ký thành công! Vui lòng bấm vào liên kết kích hoạt bên dưới để xác minh email.',
             'verification_url' => $verifyUrl,
             'type' => $type
         ]);

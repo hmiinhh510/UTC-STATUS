@@ -33,6 +33,8 @@ unset($_SESSION['flash']);
 require_once __DIR__ . '/config/service_status.php';
 
 // Khởi tạo các chỉ số dịch vụ, sự cố & bảo trì
+$currentUserEmail = '';
+$currentUsername  = (string) ($_SESSION['admin_username'] ?? '');
 $totalServices = 0;
 $operationalCount = 0;
 $outageCount = 0;
@@ -75,6 +77,17 @@ try {
          ORDER BY s.sort_order ASC, s.id ASC'
     );
     $initialServices = $stmtInitSvc->fetchAll(PDO::FETCH_ASSOC);
+
+    $userInfoStmt = $pdo->prepare('SELECT username, full_name, email FROM users WHERE id = :id LIMIT 1');
+    $userInfoStmt->execute([':id' => $adminId]);
+    $uRow = $userInfoStmt->fetch(PDO::FETCH_ASSOC);
+    if (is_array($uRow)) {
+        $currentUsername  = (string) ($uRow['username'] ?? $currentUsername);
+        $currentUserEmail = (string) ($uRow['email'] ?? '');
+        if (!empty($uRow['full_name'])) {
+            $adminName = (string) $uRow['full_name'];
+        }
+    }
 } catch (\Throwable $e) {
     $initialServices = [];
 }
@@ -287,7 +300,7 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
               <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path>
               <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path>
             </svg>
-            <span>Thông báo &amp; Đăng ký</span>
+            <span>Đăng ký tự động nhận thông báo</span>
           </span>
         </button>
 
@@ -323,10 +336,6 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
         <a href="admin/index.php" class="uth-sidebar-link-mini">
           <i class="fa-solid fa-gauge-high text-success"></i>
           <span>Khu vực Quản trị</span>
-        </a>
-        <a href="admin/links.php" class="uth-sidebar-link-mini">
-          <i class="fa-solid fa-list-check text-info"></i>
-          <span>Sơ đồ Địa chỉ Web</span>
         </a>
       </div>
       <?php endif; ?>
@@ -424,15 +433,10 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
                     <i class="fa-solid fa-gauge-high me-2"></i>Khu vực Quản trị
                   </a>
                 </li>
-                <li>
-                  <a class="dropdown-item py-2" href="admin/links.php">
-                    <i class="fa-solid fa-list-check me-2 text-info"></i>Sơ đồ Địa chỉ Web
-                  </a>
-                </li>
               <?php endif; ?>
               <li>
                 <button type="button" class="dropdown-item py-2" onclick="openSubscribeModal()">
-                  <i class="fa-regular fa-bell me-2 text-success"></i>Đăng ký nhận thông báo
+                  <i class="fa-regular fa-bell me-2 text-success"></i>Đăng ký tự động nhận thông báo
                 </button>
               </li>
               <li><hr class="dropdown-divider my-1" /></li>
@@ -841,13 +845,12 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
     <div class="modal-dialog modal-dialog-centered">
       <div class="modal-content utc-modal">
         <div class="modal-header">
-          <h5 class="modal-title fw-700"><i class="fa-regular fa-bell me-2" style="color:var(--teal-primary)"></i>Đăng
-            ký Nhận Thông Báo Sự Cố</h5>
+          <h5 class="modal-title fw-700"><i class="fa-regular fa-bell me-2" style="color:var(--teal-primary)"></i>Đăng ký tự động nhận thông báo</h5>
           <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
         </div>
         <form id="formSubscribe">
           <div class="modal-body">
-            <p id="subNote" class="small text-muted mb-3">Nhận thông báo tự động khi có sự cố hoặc bảo trì hệ thống.</p>
+            <p id="subNote" class="small text-muted mb-3">Hệ thống sẽ gửi email tự động khi có sự cố hoặc lịch bảo trì mới.</p>
             <div class="mb-3">
               <label class="form-label small fw-600">Hình thức nhận thông báo:</label>
               <select id="subType" class="form-select">
@@ -857,7 +860,7 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
             </div>
             <div class="mb-3">
               <label class="form-label small fw-600">Địa chỉ Email hoặc Slack URL:</label>
-              <input type="text" id="subEndpoint" class="form-control" placeholder="sinhvien@student.uth.edu.vn"
+              <input type="text" id="subEndpoint" class="form-control" placeholder="vd: annv0123@ut.edu.vn"
                 required />
             </div>
             <div id="subFeedback"></div>
@@ -1014,24 +1017,28 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
               <div class="col-md-6">
                 <label class="form-label small fw-600">Họ và tên người báo cáo <span
                     class="text-danger">*</span></label>
-                <input type="text" id="repName" class="form-control" placeholder="Nguyễn Văn A" required />
+                <input type="text" id="repName" class="form-control" placeholder="Nguyễn Văn An" required />
               </div>
               <div class="col-md-6">
-                <label class="form-label small fw-600">Email liên hệ (@uth.edu.vn) <span
+                <label class="form-label small fw-600">Email liên hệ nhận phản hồi <span
                     class="text-danger">*</span></label>
-                <input type="email" id="repEmail" class="form-control" placeholder="sv@student.uth.edu.vn" required />
+                <input type="email" id="repEmail" class="form-control" placeholder="vd: annv0123@ut.edu.vn" required />
               </div>
             </div>
 
             <div class="row g-3 mb-3">
               <div class="col-md-6">
                 <label class="form-label small fw-600">Mã sinh viên / Cán bộ <span class="text-muted">(nếu có)</span></label>
-                <input type="text" id="repStudentCode" class="form-control" placeholder="VD: 201200189 hoặc K62-CNTT" />
+                <input type="text" id="repStudentCode" class="form-control" placeholder="VD: 2251120123" />
               </div>
               <div class="col-md-6">
-                <label class="form-label small fw-600">Vị trí / Địa điểm gặp sự cố <span
-                    class="text-danger">*</span></label>
-                <input type="text" id="repLocation" class="form-control" placeholder="VD: Nhà A7 - P302, Thư viện, KTX Cầu Giấy..." required />
+                <label class="form-label small fw-600">Mức độ ảnh hưởng dự kiến</label>
+                <select id="repSeverity" class="form-select">
+                  <option value="low">Thấp (Chậm nhẹ, không chặn thao tác)</option>
+                  <option value="medium" selected>Trung bình (Một số tính năng bị gián đoạn)</option>
+                  <option value="high">Cao (Không thể đăng nhập/nộp bài)</option>
+                  <option value="critical">Nghiêm trọng (Toàn bộ dịch vụ sập hoàn toàn)</option>
+                </select>
               </div>
             </div>
 
@@ -1043,14 +1050,10 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
                   <!-- Populated from systemData.services -->
                 </select>
               </div>
-              <div class="col-md-6">
-                <label class="form-label small fw-600">Mức độ ảnh hưởng dự kiến</label>
-                <select id="repSeverity" class="form-select">
-                  <option value="low">Thấp (Chậm nhẹ, không chặn thao tác)</option>
-                  <option value="medium" selected>Trung bình (Một số tính năng bị gián đoạn)</option>
-                  <option value="high">Cao (Không thể đăng nhập/nộp bài)</option>
-                  <option value="critical">Nghiêm trọng (Toàn bộ dịch vụ sập hoàn toàn)</option>
-                </select>
+              <div class="col-md-6 d-none" id="repLocationGroup">
+                <label class="form-label small fw-600">Vị trí / Phòng học bị mất Wi-Fi <span
+                    class="text-danger">*</span></label>
+                <input type="text" id="repLocation" class="form-control" placeholder="VD: Khu A7 - P302, Thư viện..." />
               </div>
             </div>
 
@@ -1064,8 +1067,21 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
               <label class="form-label small fw-600">Mô tả chi tiết hiện tượng / Mã lỗi (nếu có) <span
                   class="text-danger">*</span></label>
               <textarea id="repDesc" class="form-control" rows="3"
-                placeholder="Mô tả cụ thể thời điểm xảy ra lỗi, đường link và mã lỗi xuất hiện trên màn hình..."
+                placeholder="Mô tả cụ thể thời điểm xảy ra lỗi, đường link và mã lỗi xuất hiện trên màn hình (có thể dán ảnh chụp Ctrl+V trực tiếp)..."
                 required></textarea>
+            </div>
+
+            <div class="mb-2">
+              <label for="repScreenshot" class="form-label small fw-600">Ảnh chụp màn hình lỗi (tuỳ chọn)</label>
+              <input type="file" id="repScreenshot" class="form-control form-control-sm" accept="image/*" />
+              <div class="form-text small text-muted">Hỗ trợ chọn file ảnh hoặc nhấn <code>Ctrl+V</code> để dán ảnh chụp màn hình vào khung báo cáo.</div>
+              <div id="repScreenshotPreviewWrap" class="mt-2 d-none border rounded p-2 bg-light">
+                <div class="d-flex align-items-center justify-content-between mb-1">
+                  <span class="small fw-600 text-success"><i class="fa-regular fa-image me-1"></i>Ảnh chụp màn hình đính kèm</span>
+                  <button type="button" id="btnRemoveRepScreenshot" class="btn btn-xs btn-outline-danger">Xóa ảnh</button>
+                </div>
+                <img id="repScreenshotPreview" src="" alt="Xem trước ảnh chụp màn hình sự cố" class="img-fluid rounded border" style="max-height: 180px; object-fit: contain;" />
+              </div>
             </div>
 
           </div>
@@ -1175,10 +1191,6 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
         <li class="nav-item">
           <a class="nav-link text-danger fw-600" href="admin/logout.php"><i class="fa-solid fa-right-from-bracket me-2"></i>Đăng xuất tài khoản</a>
         </li>
-        <li class="nav-item">
-          <a class="nav-link text-dark" href="admin/links.php"><i class="fa-solid fa-list-check me-2 text-info"></i>Sơ
-            đồ Địa chỉ Web &amp; Admin</a>
-        </li>
       </ul>
       <div class="text-muted small border-top pt-3">
         Phiên bản 2.0 &bull; Đại học GTVT (UTH)
@@ -1190,6 +1202,12 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
   <script>
     window.CURRENT_USER_ROLE = '<?= htmlspecialchars($adminRole, ENT_QUOTES, 'UTF-8') ?>';
     window.CURRENT_USER_NAME = '<?= htmlspecialchars($adminName, ENT_QUOTES, 'UTF-8') ?>';
+    window.UTH_CURRENT_USER = <?= json_encode([
+        'name'     => $adminName,
+        'username' => $currentUsername,
+        'email'    => $currentUserEmail,
+        'role'     => $adminRole,
+    ], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE) ?>;
   </script>
 
   <!-- Bootstrap 5 Bundle JS -->

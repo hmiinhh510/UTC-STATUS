@@ -88,14 +88,48 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Subscribe Form Handler
   document.getElementById('formSubscribe')?.addEventListener('submit', handleSubscribe);
-
-  // User Incident Report Form Handler
-  document.getElementById('formUserReport')?.addEventListener('submit', handleUserReportSubmit);
-  document.getElementById('modalUserReport')?.addEventListener('show.bs.modal', () => {
-    document.getElementById('repFields').hidden = false;
-    document.getElementById('btnSubmitReport').hidden = false;
-    document.getElementById('repFeedback').replaceChildren();
+  document.getElementById('subType')?.addEventListener('change', (e) => {
+    const endpointEl = document.getElementById('subEndpoint');
+    if (!endpointEl) return;
+    if (e.target.value === 'email') {
+      endpointEl.placeholder = 'vd: annv0123@ut.edu.vn';
+      if (!endpointEl.value.trim() && window.UTH_CURRENT_USER?.email) {
+        endpointEl.value = window.UTH_CURRENT_USER.email;
+      }
+    } else {
+      endpointEl.placeholder = 'https://hooks.slack.com/services/...';
+      if (window.UTH_CURRENT_USER?.email && endpointEl.value.trim() === window.UTH_CURRENT_USER.email) {
+        endpointEl.value = '';
+      }
+    }
   });
+
+  // User Incident Report Form Handler & Screenshot / Conditional Wi-Fi Location
+  document.getElementById('formUserReport')?.addEventListener('submit', handleUserReportSubmit);
+  document.getElementById('repServiceId')?.addEventListener('change', syncReportLocationVisibility);
+  document.getElementById('btnRemoveRepScreenshot')?.addEventListener('click', resetReportScreenshot);
+  document.getElementById('repScreenshot')?.addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) {
+      resetReportScreenshot();
+      return;
+    }
+    await handleReportScreenshotFile(file);
+  });
+  document.getElementById('modalUserReport')?.addEventListener('paste', async (e) => {
+    const items = e.clipboardData?.items || [];
+    for (const item of items) {
+      if (item.type && item.type.startsWith('image/')) {
+        const blob = item.getAsFile();
+        if (blob) {
+          e.preventDefault();
+          await handleReportScreenshotFile(blob);
+          break;
+        }
+      }
+    }
+  });
+  document.getElementById('modalUserReport')?.addEventListener('show.bs.modal', prepareUserReportModalState);
 
   // Theme Switcher
   initThemeSwitcher();
@@ -1109,6 +1143,143 @@ function renderUptimeIncidentTimeline(severityKey) {
 // ══════════════════════════════════════════════════════════════
 //  3. MODAL: USER INCIDENT REPORTING (TRIAGE FORM)
 // ══════════════════════════════════════════════════════════════
+let repScreenshotDataUrl = '';
+
+function syncReportLocationVisibility() {
+  const selectEl   = document.getElementById('repServiceId');
+  const locGroup   = document.getElementById('repLocationGroup');
+  const locInput   = document.getElementById('repLocation');
+  if (!selectEl || !locGroup || !locInput) return;
+
+  const selectedOpt = selectEl.options[selectEl.selectedIndex];
+  const labelText   = selectedOpt ? (selectedOpt.textContent || '') : '';
+  const isWifiSvc   = /wifi|wi-fi|eduroam/i.test(labelText);
+
+  if (isWifiSvc) {
+    locGroup.classList.remove('d-none');
+    locInput.required = true;
+  } else {
+    locGroup.classList.add('d-none');
+    locInput.required = false;
+    locInput.value = '';
+  }
+}
+
+function resetReportScreenshot() {
+  repScreenshotDataUrl = '';
+  const fileEl = document.getElementById('repScreenshot');
+  const wrapEl = document.getElementById('repScreenshotPreviewWrap');
+  const imgEl  = document.getElementById('repScreenshotPreview');
+  if (fileEl) fileEl.value = '';
+  if (imgEl) imgEl.removeAttribute('src');
+  if (wrapEl) wrapEl.classList.add('d-none');
+}
+
+function setReportScreenshotPreview(dataUrl) {
+  repScreenshotDataUrl = dataUrl || '';
+  const wrapEl = document.getElementById('repScreenshotPreviewWrap');
+  const imgEl  = document.getElementById('repScreenshotPreview');
+  if (!wrapEl || !imgEl) return;
+  if (repScreenshotDataUrl) {
+    imgEl.src = repScreenshotDataUrl;
+    wrapEl.classList.remove('d-none');
+  } else {
+    imgEl.removeAttribute('src');
+    wrapEl.classList.add('d-none');
+  }
+}
+
+function readBlobAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('Không thể đọc tệp ảnh.'));
+    reader.readAsDataURL(file);
+  });
+}
+
+async function compressScreenshotToDataUrl(file) {
+  const rawUrl = await readBlobAsDataUrl(file);
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const maxSide = 1280;
+        let { width, height } = img;
+        if (width > maxSide || height > maxSide) {
+          const ratio = Math.min(maxSide / width, maxSide / height);
+          width = Math.max(1, Math.round(width * ratio));
+          height = Math.max(1, Math.round(height * ratio));
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(rawUrl);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL('image/jpeg', 0.82));
+      } catch {
+        resolve(rawUrl);
+      }
+    };
+    img.onerror = () => resolve(rawUrl);
+    img.src = rawUrl;
+  });
+}
+
+async function handleReportScreenshotFile(file) {
+  const feedback = document.getElementById('repFeedback');
+  if (!file || !file.type || !file.type.startsWith('image/')) {
+    if (feedback) {
+      feedback.innerHTML = '<div class="alert alert-warning py-2 small">Vui lòng chỉ chọn tệp hình ảnh (PNG, JPG, WEBP).</div>';
+    }
+    resetReportScreenshot();
+    return;
+  }
+  if (file.size > 5 * 1024 * 1024) {
+    if (feedback) {
+      feedback.innerHTML = '<div class="alert alert-warning py-2 small">Ảnh chụp màn hình vượt quá 5MB, vui lòng chọn ảnh nhẹ hơn.</div>';
+    }
+    resetReportScreenshot();
+    return;
+  }
+
+  try {
+    const compressedUrl = await compressScreenshotToDataUrl(file);
+    setReportScreenshotPreview(compressedUrl);
+  } catch {
+    resetReportScreenshot();
+  }
+}
+
+function prepareUserReportModalState() {
+  const fieldsEl = document.getElementById('repFields');
+  const btnEl    = document.getElementById('btnSubmitReport');
+  const feedEl   = document.getElementById('repFeedback');
+  if (fieldsEl) fieldsEl.hidden = false;
+  if (btnEl) {
+    btnEl.hidden = false;
+    btnEl.disabled = false;
+  }
+  if (feedEl) feedEl.replaceChildren();
+
+  const u = window.UTH_CURRENT_USER || {};
+  const nameEl = document.getElementById('repName');
+  const emailEl = document.getElementById('repEmail');
+  const codeEl = document.getElementById('repStudentCode');
+  if (nameEl && !nameEl.value.trim() && u.name) nameEl.value = u.name;
+  if (emailEl && !emailEl.value.trim() && u.email) emailEl.value = u.email;
+  if (codeEl && !codeEl.value.trim() && u.username && u.username !== 'admin') {
+    codeEl.value = u.username;
+  }
+
+  resetReportScreenshot();
+  syncReportLocationVisibility();
+}
+
 function openUserReportingModal() {
   const modalEl = document.getElementById('modalUserReport');
   if (!modalEl) return;
@@ -1120,6 +1291,7 @@ function openUserReportingModal() {
       systemData.services.map(s => `<option value="${s.id}">${escHtml(s.name)}</option>`).join('');
   }
 
+  prepareUserReportModalState();
   modals['modalUserReport'].show();
 }
 
@@ -1138,18 +1310,22 @@ async function handleUserReportSubmit(e) {
   const btn           = document.getElementById('btnSubmitReport');
   if (btn.disabled || btn.hidden) return;
 
+  const isLocRequired = Boolean(locationEl && locationEl.required);
+  const locationVal   = locationEl ? locationEl.value.trim() : '';
+
   const payload = {
-    reporter_name:  nameEl.value.trim(),
-    student_code:   studentCodeEl ? studentCodeEl.value.trim() : '',
-    reporter_email: emailEl.value.trim(),
-    location:       locationEl ? locationEl.value.trim() : 'Khuôn viên trường',
-    service_id:     serviceEl.value ? parseInt(serviceEl.value, 10) : null,
-    severity:       sevEl.value,
-    title:          titleEl.value.trim(),
-    description:    descEl.value.trim()
+    reporter_name:   nameEl.value.trim(),
+    student_code:    studentCodeEl ? studentCodeEl.value.trim() : '',
+    reporter_email:  emailEl.value.trim(),
+    location:        locationVal || (isLocRequired ? '' : 'Hệ thống trực tuyến'),
+    service_id:      serviceEl.value ? parseInt(serviceEl.value, 10) : null,
+    severity:        sevEl.value,
+    title:           titleEl.value.trim(),
+    description:     descEl.value.trim(),
+    screenshot_data: repScreenshotDataUrl || null
   };
 
-  if (!payload.reporter_name || !payload.reporter_email || !payload.title || !payload.description) {
+  if (!payload.reporter_name || !payload.reporter_email || !payload.title || !payload.description || (isLocRequired && !locationVal)) {
     feedback.innerHTML = '<div class="alert alert-warning py-2 small">Vui lòng điền đầy đủ các thông tin bắt buộc (*).</div>';
     return;
   }
@@ -1178,6 +1354,8 @@ async function handleUserReportSubmit(e) {
           </dl>
         </div>`;
       document.getElementById('formUserReport').reset();
+      resetReportScreenshot();
+      syncReportLocationVisibility();
       document.getElementById('repFields').hidden = true;
       btn.hidden = true;
     } else {
@@ -1835,11 +2013,19 @@ function openDayEventsModal(dateStr) {
 // ══════════════════════════════════════════════════════════════
 function openSubscribeModal(prefillService = '') {
   document.getElementById('subFeedback').innerHTML = '';
-  document.getElementById('subEndpoint').value = '';
+  const typeEl = document.getElementById('subType');
+  const endpointEl = document.getElementById('subEndpoint');
+  if (typeEl && endpointEl) {
+    if (typeEl.value === 'email') {
+      endpointEl.value = (window.UTH_CURRENT_USER?.email || '').trim();
+    } else {
+      endpointEl.value = '';
+    }
+  }
   if (prefillService) {
-    document.getElementById('subNote').textContent = `Đăng ký theo dõi sự cố cho dịch vụ: ${prefillService}`;
+    document.getElementById('subNote').textContent = `Đăng ký tự động nhận thông báo sự cố cho dịch vụ: ${prefillService}`;
   } else {
-    document.getElementById('subNote').textContent = 'Nhận thông báo tự động khi có bất kỳ sự cố hoặc bảo trì nào.';
+    document.getElementById('subNote').textContent = 'Hệ thống sẽ gửi email tự động khi có bất kỳ sự cố hoặc lịch bảo trì nào.';
   }
   modals['modalSubscribe'].show();
 }
@@ -1870,12 +2056,12 @@ async function handleSubscribe(e) {
     if (res.ok && json.success) {
       let extraHtml = '';
       if (json.verification_url) {
-        extraHtml = `<div class="mt-2 pt-2 border-top"><a href="${json.verification_url}" target="_blank" class="btn btn-sm btn-success w-100 text-white"><i class="fa-solid fa-envelope-circle-check me-1"></i>Xác nhận Email ngay (Liên kết kích hoạt)</a></div>`;
+        extraHtml = `<div class="mt-2 pt-2 border-top"><a href="${escHtml(json.verification_url)}" target="_blank" class="btn btn-sm btn-success w-100 text-white"><i class="fa-solid fa-envelope-circle-check me-1"></i>Xác nhận Email ngay (Liên kết kích hoạt)</a></div>`;
       }
-      feedback.innerHTML = `<div class="alert alert-success py-2 small"><i class="fa-solid fa-circle-check me-1"></i>${json.message}${extraHtml}</div>`;
+      feedback.innerHTML = `<div class="alert alert-success py-2 small"><i class="fa-solid fa-circle-check me-1"></i>${escHtml(json.message || '')}${extraHtml}</div>`;
       document.getElementById('subEndpoint').value = '';
     } else {
-      feedback.innerHTML = `<div class="alert alert-danger py-2 small">${json.error || 'Lỗi đăng ký.'}</div>`;
+      feedback.innerHTML = `<div class="alert alert-danger py-2 small">${escHtml(json.error || 'Lỗi đăng ký.')}</div>`;
     }
   } catch {
     feedback.innerHTML = '<div class="alert alert-danger py-2 small">Lỗi kết nối máy chủ.</div>';

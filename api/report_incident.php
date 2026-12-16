@@ -12,6 +12,7 @@ header('Content-Type: application/json; charset=UTF-8');
 header('X-Content-Type-Options: nosniff');
 
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../config/incident_media.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405);
@@ -32,11 +33,20 @@ if (!is_array($body)) {
 $reporterName  = trim($body['reporter_name'] ?? '');
 $studentCode   = trim($body['student_code'] ?? '');
 $reporterEmail = trim($body['reporter_email'] ?? '');
-$location      = trim($body['location'] ?? 'Khuôn viên trường');
+$location      = trim((string) ($body['location'] ?? ''));
 $title         = trim($body['title'] ?? '');
 $description   = trim($body['description'] ?? '');
 $serviceId     = !empty($body['service_id']) ? (int) $body['service_id'] : null;
 $severity      = trim($body['severity'] ?? 'medium');
+$rawShot       = isset($body['screenshot_data']) ? (string) $body['screenshot_data'] : '';
+if ($rawShot === '' && !empty($_FILES['screenshot']['tmp_name']) && is_uploaded_file($_FILES['screenshot']['tmp_name'])) {
+    $fileBytes = @file_get_contents($_FILES['screenshot']['tmp_name']);
+    $finfoMime = function_exists('mime_content_type') ? (string) @mime_content_type($_FILES['screenshot']['tmp_name']) : 'image/png';
+    if (is_string($fileBytes) && $fileBytes !== '' && str_starts_with(strtolower($finfoMime), 'image/')) {
+        $rawShot = 'data:' . $finfoMime . ';base64,' . base64_encode($fileBytes);
+    }
+}
+$screenshotData = sanitizeIncidentScreenshotData($rawShot);
 
 $allowedSeverities = ['low', 'medium', 'high', 'critical'];
 if (!in_array($severity, $allowedSeverities, true)) {
@@ -63,6 +73,7 @@ if (!filter_var($reporterEmail, FILTER_VALIDATE_EMAIL)) {
 
 try {
     $pdo = Database::getInstance();
+    ensureIncidentReportScreenshotColumn($pdo);
 
     // Kiểm tra service_id nếu có
     $serviceName = 'Hệ thống chung';
@@ -77,22 +88,33 @@ try {
         }
     }
 
-    $stmt = $pdo->prepare(
-        'INSERT INTO incident_reports 
+    $hasScreenshotCol = ensureIncidentReportScreenshotColumn($pdo);
+    $insertSql = $hasScreenshotCol
+        ? 'INSERT INTO incident_reports
+            (service_id, location, reporter_name, student_code, reporter_email, title, description, screenshot_data, severity, status, created_at, updated_at)
+           VALUES
+            (:service_id, :location, :reporter_name, :student_code, :reporter_email, :title, :description, :screenshot_data, :severity, "pending", NOW(), NOW())'
+        : 'INSERT INTO incident_reports
             (service_id, location, reporter_name, student_code, reporter_email, title, description, severity, status, created_at, updated_at)
-         VALUES 
-            (:service_id, :location, :reporter_name, :student_code, :reporter_email, :title, :description, :severity, "pending", NOW(), NOW())'
-    );
-    $stmt->execute([
+           VALUES
+            (:service_id, :location, :reporter_name, :student_code, :reporter_email, :title, :description, :severity, "pending", NOW(), NOW())';
+
+    $params = [
         ':service_id'     => $serviceId,
-        ':location'       => $location ?: 'Khuôn viên trường',
+        ':location'       => $location !== '' ? $location : 'Hệ thống trực tuyến',
         ':reporter_name'  => $reporterName,
         ':student_code'   => $studentCode ?: null,
         ':reporter_email' => $reporterEmail,
         ':title'          => $title,
         ':description'    => $description,
         ':severity'       => $severity,
-    ]);
+    ];
+    if ($hasScreenshotCol) {
+        $params[':screenshot_data'] = $screenshotData;
+    }
+
+    $stmt = $pdo->prepare($insertSql);
+    $stmt->execute($params);
 
     $reportId = (int) $pdo->lastInsertId();
 

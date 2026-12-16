@@ -19,3 +19,9 @@ mobile/android/capacitor-cordova-android-plugins/build/
 mobile/android/local.properties
 *.apk
 
+# Native Android Kotlin build artifacts
+android-native/.gradle/
+android-native/build/
+android-native/app/build/
+android-native/local.properties
+

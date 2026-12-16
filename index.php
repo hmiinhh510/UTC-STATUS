@@ -129,11 +129,11 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
   <!-- Font Awesome 6 -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
   <!-- Base & Modal Stylesheet -->
-  <link rel="stylesheet" href="assets/css/style.css?v=3.8" />
+  <link rel="stylesheet" href="assets/css/style.css?v=4.0" />
   <!-- AI Chatbot Stylesheet -->
-  <link rel="stylesheet" href="assets/css/ai_chat.css?v=1.1" />
-  <!-- Modern SaaS Dashboard Stylesheet (Linear / BetterStack) -->
-  <link rel="stylesheet" href="assets/css/uth-modern.css?v=1.0" />
+  <link rel="stylesheet" href="assets/css/ai_chat.css?v=2.0" />
+  <!-- Modern Dashboard Stylesheet -->
+  <link rel="stylesheet" href="assets/css/uth-modern.css?v=2.0" />
   <script>
     function applyUtcTheme(theme) {
       var isDark = (theme === 'dark');
@@ -465,7 +465,7 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
         <!-- Live System Overall Status Strip -->
         <div class="uth-status-header-strip">
           <div id="statGeneralMsg" class="uth-status-live-pill <?= $overallStatus === 'operational' ? 'green-ok' : 'red-alert' ?>">
-            <span class="uth-refresh-dot" style="<?= $overallStatus === 'operational' ? '' : 'background:#EF4444' ?>"></span>
+            <span class="uth-refresh-dot" style="<?= $overallStatus === 'operational' ? '' : 'background:#dc2626' ?>"></span>
             <span id="statGeneralMsgText"><?= htmlspecialchars($overallMessage) ?></span>
           </div>
           <div class="uth-status-meta-inline">
@@ -512,12 +512,12 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
               <svg id="uptimeSparklineSvg" viewBox="0 0 220 44" preserveAspectRatio="none">
                 <defs>
                   <linearGradient id="uthSparkGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stop-color="#10B981" stop-opacity="0.32" />
-                    <stop offset="100%" stop-color="#10B981" stop-opacity="0.0" />
+                    <stop offset="0%" stop-color="#0F6E66" stop-opacity="0.16" />
+                    <stop offset="100%" stop-color="#0F6E66" stop-opacity="0.0" />
                   </linearGradient>
                 </defs>
                 <path id="uptimeSparkArea" d="M0,18 L20,16 L40,14 L60,15 L80,12 L100,13 L120,10 L140,11 L160,9 L180,10 L200,8 L220,7 L220,44 L0,44 Z" fill="url(#uthSparkGrad)" />
-                <path id="uptimeSparkLine" d="M0,18 L20,16 L40,14 L60,15 L80,12 L100,13 L120,10 L140,11 L160,9 L180,10 L200,8 L220,7" fill="none" stroke="#10B981" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+                <path id="uptimeSparkLine" d="M0,18 L20,16 L40,14 L60,15 L80,12 L100,13 L120,10 L140,11 L160,9 L180,10 L200,8 L220,7" fill="none" stroke="#0F6E66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
               </svg>
             </div>
           </div>

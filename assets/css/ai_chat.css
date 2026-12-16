@@ -16,26 +16,26 @@
 }
 
 .utc-ai-btn {
-  width: 58px;
-  height: 58px;
-  border-radius: 50%;
-  background: linear-gradient(135deg, #0c6b58 0%, #004d40 100%);
-  border: 2px solid rgba(255, 255, 255, 0.4);
+  width: 50px;
+  height: 50px;
+  border-radius: 10px;
+  background: #0f6e66;
+  border: 1px solid rgba(255, 255, 255, 0.18);
   color: #ffffff;
-  font-size: 24px;
+  font-size: 20px;
   cursor: pointer;
-  box-shadow: 0 8px 24px rgba(12, 107, 88, 0.4);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.15);
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+  transition: background-color 0.18s ease, box-shadow 0.18s ease;
   position: relative;
   outline: none;
 }
 
 .utc-ai-btn:hover {
-  transform: translateY(-3px) scale(1.05);
-  box-shadow: 0 12px 28px rgba(12, 107, 88, 0.55);
+  background: #0b5a53;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2);
 }
 
 .utc-ai-btn:active {
@@ -131,9 +131,9 @@
 
 /* ── HEADER CỬA SỔ CHAT ───────────────────────────────────── */
 .utc-ai-header {
-  background: linear-gradient(135deg, #0c6b58 0%, #004d40 100%);
+  background: #0f6e66;
   color: #ffffff;
-  padding: 12px 18px;
+  padding: 12px 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -254,10 +254,9 @@
 }
 
 .utc-ai-msg-group.user .utc-ai-bubble {
-  background: linear-gradient(135deg, #0c6b58 0%, #085243 100%);
+  background: #0f6e66;
   color: #ffffff;
   border-top-right-radius: 4px;
-  box-shadow: 0 3px 10px rgba(12, 107, 88, 0.25);
 }
 
 .utc-ai-bubble p:last-child {
@@ -481,152 +480,153 @@
    ══════════════════════════════════════════════════════════════ */
 [data-theme="dark"] .utc-ai-btn,
 body.dark-mode .utc-ai-btn {
-  background: linear-gradient(135deg, #10b981 0%, #065f46 100%);
-  box-shadow: 0 8px 24px rgba(16, 185, 129, 0.4);
-  border-color: rgba(255, 255, 255, 0.2);
+  background: #2b8e84;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+  border-color: #3c434e;
 }
 
 [data-theme="dark"] .utc-ai-pill-label,
 body.dark-mode .utc-ai-pill-label {
-  background: #1e293b;
-  color: #34d399;
-  border-color: #334155;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  background: #1a1d21;
+  color: #eceff4;
+  border-color: #3c434e;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
 }
 
 [data-theme="dark"] .utc-ai-pill-label:hover,
 body.dark-mode .utc-ai-pill-label:hover {
-  background: #243248;
+  background: #282d34;
 }
 
 [data-theme="dark"] .utc-ai-window,
 body.dark-mode .utc-ai-window {
-  background: #1e293b;
-  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.6), 0 0 0 1px #334155;
+  background: #1a1d21;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5), 0 0 0 1px #2e333b;
 }
 
 [data-theme="dark"] .utc-ai-header,
 body.dark-mode .utc-ai-header {
-  background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
-  border-bottom-color: #334155;
+  background: #22262c;
+  border-bottom-color: #2e333b;
 }
 
 [data-theme="dark"] .utc-ai-title-group h6,
 body.dark-mode .utc-ai-title-group h6 {
-  color: #f8fafc;
+  color: #eceff4;
 }
 
 [data-theme="dark"] .utc-ai-status-text,
 body.dark-mode .utc-ai-status-text {
-  color: #34d399;
+  color: #56c2b7;
 }
 
 [data-theme="dark"] .utc-ai-messages,
 body.dark-mode .utc-ai-messages {
-  background-color: #0f172a;
+  background-color: #121417;
 }
 
 [data-theme="dark"] .utc-ai-msg-group.bot .utc-ai-bubble,
 body.dark-mode .utc-ai-msg-group.bot .utc-ai-bubble {
-  background: #1e293b;
-  color: #f8fafc;
-  border-color: #334155;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+  background: #1a1d21;
+  color: #eceff4;
+  border-color: #2e333b;
+  box-shadow: none;
 }
 
 [data-theme="dark"] .utc-ai-msg-group.user .utc-ai-bubble,
 body.dark-mode .utc-ai-msg-group.user .utc-ai-bubble {
-  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+  background: #0f6e66;
   color: #ffffff;
-  box-shadow: 0 2px 6px rgba(16, 185, 129, 0.25);
+  box-shadow: none;
 }
 
 [data-theme="dark"] .utc-ai-time,
 body.dark-mode .utc-ai-time {
-  color: #64748b;
+  color: #848d9a;
 }
 
 [data-theme="dark"] .utc-ai-copy-btn,
 body.dark-mode .utc-ai-copy-btn {
-  color: #64748b;
+  color: #848d9a;
 }
 
 [data-theme="dark"] .utc-ai-copy-btn:hover,
 body.dark-mode .utc-ai-copy-btn:hover {
-  color: #34d399;
-  background: #334155;
+  color: #56c2b7;
+  background: #282d34;
 }
 
 [data-theme="dark"] .utc-ai-actions-container,
 body.dark-mode .utc-ai-actions-container {
-  border-top-color: #334155;
+  border-top-color: #2e333b;
 }
 
 [data-theme="dark"] .utc-ai-action-btn,
 body.dark-mode .utc-ai-action-btn {
-  background: #0f2d25;
-  border-color: #10b981;
-  color: #34d399;
+  background: #22262c;
+  border-color: #38a89d;
+  color: #56c2b7;
 }
 
 [data-theme="dark"] .utc-ai-action-btn:hover,
 body.dark-mode .utc-ai-action-btn:hover {
-  background: #10b981;
-  color: #ffffff;
+  background: #38a89d;
+  color: #121417;
 }
 
 [data-theme="dark"] .utc-ai-chip,
 body.dark-mode .utc-ai-chip {
-  background: #1e293b;
-  border-color: #334155;
-  color: #34d399;
+  background: #1a1d21;
+  border-color: #2e333b;
+  color: #b4bcc8;
 }
 
 [data-theme="dark"] .utc-ai-chip:hover,
 body.dark-mode .utc-ai-chip:hover {
-  background: #132337;
-  border-color: #10b981;
+  background: #22262c;
+  border-color: #38a89d;
+  color: #eceff4;
 }
 
 [data-theme="dark"] .utc-ai-typing,
 body.dark-mode .utc-ai-typing {
-  background: #1e293b;
-  border-color: #334155;
+  background: #1a1d21;
+  border-color: #2e333b;
 }
 
 [data-theme="dark"] .utc-ai-dot,
 body.dark-mode .utc-ai-dot {
-  background-color: #10b981;
+  background-color: #38a89d;
 }
 
 [data-theme="dark"] .utc-ai-footer,
 body.dark-mode .utc-ai-footer {
-  background: #1e293b;
-  border-top-color: #334155;
+  background: #1a1d21;
+  border-top-color: #2e333b;
 }
 
 [data-theme="dark"] .utc-ai-input,
 body.dark-mode .utc-ai-input {
-  background: #0f172a;
-  border-color: #334155;
-  color: #f8fafc;
+  background: #121417;
+  border-color: #3c434e;
+  color: #eceff4;
 }
 
 [data-theme="dark"] .utc-ai-input:focus,
 body.dark-mode .utc-ai-input:focus {
-  border-color: #10b981;
-  background: #132337;
-  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2);
+  border-color: #38a89d;
+  background: #171a1e;
+  box-shadow: 0 0 0 2px rgba(56, 168, 157, 0.2);
 }
 
 [data-theme="dark"] .utc-ai-send-btn,
 body.dark-mode .utc-ai-send-btn {
-  background: #10b981;
+  background: #0f6e66;
 }
 
 [data-theme="dark"] .utc-ai-send-btn:hover:not(:disabled),
 body.dark-mode .utc-ai-send-btn:hover:not(:disabled) {
-  background: #059669;
+  background: #0b5a53;
 }
 
 /* ── RESPONSIVE MOBILE TỐI ƯU ─────────────────────────────── */

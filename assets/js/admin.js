@@ -24,7 +24,7 @@ function applyUtcTheme(theme) {
     }
   });
   if (window.__utcStatusPieChart?.data?.datasets[0]) {
-    window.__utcStatusPieChart.data.datasets[0].borderColor = isDark ? '#1e293b' : '#ffffff';
+    window.__utcStatusPieChart.data.datasets[0].borderColor = isDark ? '#1a1d21' : '#ffffff';
     window.__utcStatusPieChart.update('none');
   }
 }

@@ -1,35 +1,35 @@
 /* UTH STATUS – Admin Control Panel Stylesheet (Clean Enterprise Layout) */
 
 :root {
-  --adm-bg: #f8fafc;
-  --adm-surface: #ffffff;
-  --adm-surface-subtle: #f1f5f9;
-  --adm-border: #e2e8f0;
-  --adm-border-strong: #cbd5e1;
-  --adm-text: #0f172a;
-  --adm-text-secondary: #475569;
-  --adm-text-muted: #64748b;
-  --adm-accent: #0f766e;
-  --adm-accent-hover: #0d655e;
-  --adm-accent-soft: #f0fdfa;
-  --adm-shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
-  --adm-sidebar-w: 248px;
+  --adm-bg: #F6F7F9;
+  --adm-surface: #FFFFFF;
+  --adm-surface-subtle: #F3F4F6;
+  --adm-border: #E5E7EB;
+  --adm-border-strong: #D1D5DB;
+  --adm-text: #111827;
+  --adm-text-secondary: #4B5563;
+  --adm-text-muted: #6B7280;
+  --adm-accent: #0F6E66;
+  --adm-accent-hover: #0B5A53;
+  --adm-accent-soft: #ECF6F5;
+  --adm-shadow-xs: 0 1px 2px rgba(16, 24, 40, 0.04);
+  --adm-sidebar-w: 244px;
   --adm-topbar-h: 56px;
 }
 
 [data-theme="dark"] {
-  --adm-bg: #0b1120;
-  --adm-surface: #111827;
-  --adm-surface-subtle: #1e293b;
-  --adm-border: #1f2937;
-  --adm-border-strong: #334155;
-  --adm-text: #f1f5f9;
-  --adm-text-secondary: #cbd5e1;
-  --adm-text-muted: #94a3b8;
-  --adm-accent: #14b8a6;
-  --adm-accent-hover: #0d9488;
-  --adm-accent-soft: rgba(20, 184, 166, 0.12);
-  --adm-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.25);
+  --adm-bg: #121417;
+  --adm-surface: #1A1D21;
+  --adm-surface-subtle: #22262C;
+  --adm-border: #2E333B;
+  --adm-border-strong: #3C434E;
+  --adm-text: #ECEFF4;
+  --adm-text-secondary: #B4BCC8;
+  --adm-text-muted: #848D9A;
+  --adm-accent: #38A89D;
+  --adm-accent-hover: #2B8E84;
+  --adm-accent-soft: rgba(56, 168, 157, 0.14);
+  --adm-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.28);
 }
 
 body.admin-dashboard {
@@ -540,32 +540,85 @@ body.admin-dashboard #fifoTable tr.table-warning > td {
 
 [data-theme="dark"] body.admin-dashboard .bg-teal-soft,
 [data-theme="dark"].admin-dashboard .bg-teal-soft {
-  background-color: rgba(20, 184, 166, 0.16) !important;
-  color: #5eead4 !important;
-  border-color: rgba(45, 212, 191, 0.35) !important;
+  background-color: rgba(56, 168, 157, 0.14) !important;
+  color: #56c2b7 !important;
+  border-color: rgba(56, 168, 157, 0.34) !important;
 }
 
 [data-theme="dark"].admin-dashboard #fifoTable tr.table-warning > td {
-  background-color: rgba(217, 119, 6, 0.14) !important;
+  background-color: rgba(210, 153, 34, 0.12) !important;
   color: var(--adm-text) !important;
 }
 
+[data-theme="dark"] .admin-status-pill {
+  background: var(--adm-surface-subtle);
+  border-color: var(--adm-border);
+  color: var(--adm-text);
+}
+
+[data-theme="dark"] .admin-status-pill.st-operational {
+  background: rgba(46, 160, 67, 0.15);
+  border-color: rgba(74, 194, 107, 0.3);
+  color: #4ac26b;
+}
+
+[data-theme="dark"] .admin-status-pill.st-major_outage {
+  background: rgba(218, 54, 51, 0.16);
+  border-color: rgba(240, 100, 90, 0.32);
+  color: #f08880;
+}
+
+[data-theme="dark"] .admin-status-pill.st-partial_outage {
+  background: rgba(219, 109, 40, 0.16);
+  border-color: rgba(240, 136, 62, 0.32);
+  color: #f0883e;
+}
+
+[data-theme="dark"] .admin-status-pill.st-degraded {
+  background: rgba(210, 153, 34, 0.16);
+  border-color: rgba(227, 179, 65, 0.32);
+  color: #e3b341;
+}
+
+[data-theme="dark"] .admin-status-pill.st-maintenance {
+  background: rgba(56, 139, 253, 0.15);
+  border-color: rgba(88, 166, 255, 0.3);
+  color: #79c0ff;
+}
+
+[data-theme="dark"] body.admin-dashboard .input-group-text {
+  background-color: var(--adm-surface-subtle) !important;
+  border-color: var(--adm-border-strong) !important;
+  color: var(--adm-text-muted) !important;
+}
+
+[data-theme="dark"] body.admin-dashboard .nav-pills .nav-link:not(.active) {
+  color: var(--adm-text-secondary);
+  background-color: var(--adm-surface-subtle);
+  border: 1px solid var(--adm-border);
+}
+
+[data-theme="dark"] body.admin-dashboard .nav-pills .nav-link.active {
+  background-color: var(--adm-accent);
+  color: #ffffff;
+}
+
 [data-theme="dark"] .admin-nav-count.is-alert {
-  background: rgba(220, 38, 38, 0.18);
-  color: #fca5a5;
-  border-color: rgba(248, 113, 113, 0.35);
+  background: rgba(218, 54, 51, 0.18);
+  color: #f08880;
+  border-color: rgba(240, 100, 90, 0.35);
 }
 
 [data-theme="dark"] .admin-nav-count.is-warn {
-  background: rgba(217, 119, 6, 0.18);
-  color: #fcd34d;
-  border-color: rgba(251, 191, 36, 0.35);
+  background: rgba(210, 153, 34, 0.18);
+  color: #e3b341;
+  border-color: rgba(227, 179, 65, 0.35);
 }
 
 [data-theme="dark"] .badge-role-admin {
-  background: rgba(220, 38, 38, 0.2);
-  color: #fca5a5;
-  border-color: rgba(248, 113, 113, 0.35);
+  background: rgba(218, 54, 51, 0.18);
+  color: #f08880;
+  border-color: rgba(240, 100, 90, 0.35);
 }
 
 [data-theme="dark"] .admin-table tbody tr:hover {

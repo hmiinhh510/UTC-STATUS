@@ -14,13 +14,16 @@ header('X-Content-Type-Options: nosniff');
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../config/ai_config.php';
 require_once __DIR__ . '/../config/maintenance_lock.php';
+require_once __DIR__ . '/../config/mobile_auth.php';
 
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
 try {
-    enforceApiMaintenanceLock(Database::getInstance());
+    $aiPdo = Database::getInstance();
+    authenticateBearerToken($aiPdo);
+    enforceApiMaintenanceLock($aiPdo);
 } catch (Throwable $e) {
     error_log('[AI Chat Maintenance Check Error] ' . $e->getMessage());
 }

@@ -573,10 +573,15 @@ function enforceApiMaintenanceLock(PDO $pdo): void
         header('Retry-After: 1800');
         header('Content-Type: application/json; charset=UTF-8');
         echo json_encode([
-            'success' => false,
-            'status'  => 'maintenance',
-            'code'    => 503,
-            'message' => 'Hệ thống đang được bảo trì. Vui lòng quay lại sau.',
+            'success'        => false,
+            'status'         => 'maintenance',
+            'code'           => 503,
+            'locked'         => true,
+            'headline'       => $lockState['headline'] ?? 'Trang web hiện đang tạm khóa để bảo trì hệ thống',
+            'detail_message' => $lockState['message'] ?? '',
+            'expected_end'   => $lockState['expected_end'] ?? null,
+            'maintenance'    => $lockState['maintenance'] ?? null,
+            'message'        => 'Hệ thống đang được bảo trì. Vui lòng quay lại sau.',
         ], JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
         exit;
     }

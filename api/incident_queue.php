@@ -13,6 +13,7 @@ header('X-Content-Type-Options: nosniff');
 
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../config/maintenance_lock.php';
+require_once __DIR__ . '/../config/mobile_auth.php';
 require_once __DIR__ . '/../config/smtp_mailer.php';
 require_once __DIR__ . '/../config/incident_media.php';
 if (session_status() === PHP_SESSION_NONE) {
@@ -20,7 +21,9 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 
 try {
-    enforceApiMaintenanceLock(Database::getInstance());
+    $iqPdo = Database::getInstance();
+    authenticateBearerToken($iqPdo);
+    enforceApiMaintenanceLock($iqPdo);
 } catch (Throwable $e) {
     error_log('[Incident Queue Maintenance Check Error] ' . $e->getMessage());
 }

@@ -12,9 +12,12 @@ if (session_status() === PHP_SESSION_NONE) {
 
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../config/maintenance_lock.php';
+require_once __DIR__ . '/../config/mobile_auth.php';
 
 try {
-    enforceApiMaintenanceLock(Database::getInstance());
+    $guardPdo = Database::getInstance();
+    authenticateBearerToken($guardPdo);
+    enforceApiMaintenanceLock($guardPdo);
 } catch (Throwable $e) {
     error_log('[API Guard Maintenance Check Error] ' . $e->getMessage());
 }

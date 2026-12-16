@@ -25,9 +25,12 @@ require_once __DIR__ . '/../config/smtp_mailer.php';
 require_once __DIR__ . '/../config/auth_otp.php';
 require_once __DIR__ . '/../config/student_email.php';
 require_once __DIR__ . '/../config/maintenance_lock.php';
+require_once __DIR__ . '/../config/account_expiry.php';
 
 $pdo = Database::getInstance();
 $pdo->exec("SET NAMES utf8mb4");
+
+purgeExpiredStudentAccounts($pdo);
 
 $siteLockState = getActiveMaintenanceLockState($pdo);
 $isAdminAccess = (($_GET['admin_access'] ?? '') === '1') || (($_POST['admin_access'] ?? '') === '1');
@@ -505,10 +508,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 exit;
             }
 
-            $insertStmt = $pdo->prepare(
-                'INSERT INTO users (username, full_name, email, password, role, created_at)
-                 VALUES (:u, :fn, :e, :p, "student", NOW())'
-            );
+            $hasExpiryCol = ensureUsersExpiryColumn($pdo);
+            $insertSql = $hasExpiryCol
+                ? 'INSERT INTO users (username, full_name, email, password, role, expires_at, created_at)
+                   VALUES (:u, :fn, :e, :p, "student", DATE_ADD(NOW(), INTERVAL ' . STUDENT_ACCOUNT_LIFETIME_YEARS . ' YEAR), NOW())'
+                : 'INSERT INTO users (username, full_name, email, password, role, created_at)
+                   VALUES (:u, :fn, :e, :p, "student", NOW())';
+            $insertStmt = $pdo->prepare($insertSql);
             $insertStmt->execute([
                 ':u'  => $regUsername,
                 ':fn' => $regFullName,
@@ -1009,7 +1015,7 @@ try {
     }
 
     .auth-wrapper {
-      --auth-logo-safe-top: clamp(136px, 21.5vh, 210px);
+      --auth-logo-safe-top: clamp(24px, 4vh, 44px);
       --auth-safe-bottom: clamp(14px, 2.2vh, 26px);
       position: relative;
       z-index: 1;
@@ -1293,7 +1299,29 @@ try {
       transform: translateX(0);
     }
 
+    .auth-uth-logo-left {
+      position: fixed;
+      top: 18px;
+      left: 22px;
+      z-index: 4;
+      height: clamp(46px, 6.2vh, 62px);
+      width: auto;
+      border-radius: 999px;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.16);
+      background: #ffffff;
+      pointer-events: none;
+    }
+
     @media (max-width: 1080px) {
+      .auth-uth-logo-left {
+        top: 12px;
+        left: 14px;
+        height: 44px;
+      }
+
+      .auth-wrapper {
+        padding-top: 4.5rem !important;
+      }
       html,
       body {
         height: auto;
@@ -1664,6 +1692,11 @@ $incStatusLabels = [
     />
     <div class="auth-bg-scrim"></div>
   </div>
+  <img
+    src="../assets/img/uth-logo-badge.png"
+    alt="Logo Trường Đại học Giao thông Vận tải TP.HCM (UTH)"
+    class="auth-uth-logo-left"
+  />
 
   <div class="auth-wrapper">
     <div class="auth-viewport">
@@ -1889,24 +1922,6 @@ $incStatusLabels = [
             </a>
           </div>
         </form>
-
-        <!-- Quick Test Account Helper -->
-        <div class="testing-box">
-          <div class="fw-700 text-secondary mb-2 d-flex align-items-center justify-content-between">
-            <span><i class="fa-solid fa-vial-circle-check text-success me-1"></i> Tài khoản kiểm thử hệ thống:</span>
-            <span class="badge bg-light text-muted border">Nhấp để điền</span>
-          </div>
-          <div class="d-flex flex-column gap-1">
-            <div class="d-flex justify-content-between align-items-center">
-              <div>&bull; <strong>Sinh viên:</strong> <code>sinhvien</code> / <code>SinhVien@123</code></div>
-              <button type="button" class="testing-pill" onclick="autofillLogin('sinhvien', 'SinhVien@123')">Điền Sinh viên</button>
-            </div>
-            <div class="d-flex justify-content-between align-items-center">
-              <div>&bull; <strong>Admin:</strong> <code>admin</code> / <code>Admin@123</code></div>
-              <button type="button" class="testing-pill" onclick="autofillLogin('admin', 'Admin@123')">Điền Admin</button>
-            </div>
-          </div>
-        </div>
       </div>
 
       <!-- ======================================================== -->

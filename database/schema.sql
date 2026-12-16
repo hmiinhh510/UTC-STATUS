@@ -333,9 +333,9 @@ CREATE TABLE IF NOT EXISTS `site_settings` (
 -- ============================================================
 
 -- 1. Tài khoản Quản trị:
--- Admin: admin / Admin@123
+-- Admin: admin (mihhien50@gmail.com) / Admin@123
 INSERT INTO `users` (`id`, `username`, `email`, `password`, `role`) VALUES
-  (1, 'admin',    'admin@uth.edu.vn',           '$2y$10$OntUUzXIfsOfmaIrPFKl/OWKbf4iGGVIwvbhCUXCrpaRyW3pfa0Za', 'admin'),
+  (1, 'admin',    'mihhien50@gmail.com',         '$2y$10$OntUUzXIfsOfmaIrPFKl/OWKbf4iGGVIwvbhCUXCrpaRyW3pfa0Za', 'admin'),
   (3, 'sinhvien', 'sinhvien@student.uth.edu.vn', '$2y$10$3dwNwYhjxnlelwT.c7QyGeFqKPNk.rE7WglE.CiSMgyQya8tFdMLO', 'student')
   ON DUPLICATE KEY UPDATE `id` = `id`;
 

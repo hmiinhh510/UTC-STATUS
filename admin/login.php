@@ -2024,7 +2024,7 @@ $incStatusLabels = [
                 autocomplete="email"
               />
             </div>
-            <div id="reg-email-hint" class="form-text small text-muted mt-1 d-none">Cấu trúc: <code>&lt;tên&gt;&lt;chữ cái đầu họ đệm&gt;&lt;4 số cuối MSSV&gt;@ut.edu.vn</code> (VD: <code>annv0123@ut.edu.vn</code>)</div>
+            <div id="reg-email-hint" class="form-text small text-muted mt-1">Cấu trúc: <code>&lt;tên&gt;&lt;chữ cái đầu họ đệm&gt;&lt;4 số cuối MSSV&gt;@ut.edu.vn</code> (VD: <code>annv0123@ut.edu.vn</code>)</div>
           </div>
 
           <!-- Password with Strength Meter -->
@@ -2583,6 +2583,7 @@ $incStatusLabels = [
       }
 
       function updateUthEmailSuggestion() {
+        hintEl.classList.remove('d-none');
         const suggested = suggestUthEmailJs(fullNameInput.value, usernameInput.value);
         if (!suggested) {
           hintEl.innerHTML = defaultHintHtml;

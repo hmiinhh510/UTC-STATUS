@@ -39,7 +39,8 @@ enum class AdminTab(val label: String) {
     SERVICES("Dịch vụ"),
     INCIDENTS("Sự cố"),
     MAINTENANCE("Bảo trì"),
-    FIFO("FIFO")
+    FIFO("FIFO"),
+    AI_AGENT("AI Agent")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -104,13 +105,18 @@ fun AdminHomeScreen(
                         AdminTab.INCIDENTS -> Icons.Default.Warning
                         AdminTab.MAINTENANCE -> Icons.Default.Build
                         AdminTab.FIFO -> Icons.Default.FormatListNumbered
+                        AdminTab.AI_AGENT -> Icons.Default.SmartToy
                     }
                     val badgeCount = if (tab == AdminTab.FIFO) (dash?.metrics?.fifoPendingCount ?: 0) else 0
                     NavigationBarItem(
                         selected = selectedTab == tab,
                         onClick = {
                             selectedTab = tab
-                            if (tab == AdminTab.FIFO) viewModel.loadFifoQueue() else viewModel.loadAdminDashboard()
+                            when (tab) {
+                                AdminTab.FIFO -> viewModel.loadFifoQueue()
+                                AdminTab.AI_AGENT -> Unit
+                                else -> viewModel.loadAdminDashboard()
+                            }
                         },
                         icon = {
                             BadgedBox(
@@ -135,6 +141,16 @@ fun AdminHomeScreen(
                 AdminTab.INCIDENTS -> AdminIncidentsTab(uiState, viewModel)
                 AdminTab.MAINTENANCE -> AdminMaintenanceTab(uiState, viewModel)
                 AdminTab.FIFO -> AdminFifoTab(uiState, viewModel)
+                AdminTab.AI_AGENT -> AiAgentChatView(
+                    uiState = uiState,
+                    viewModel = viewModel,
+                    onActionNavigate = { act ->
+                        when (act) {
+                            "openIncidentModal" -> selectedTab = AdminTab.FIFO
+                            "openMaintenanceModal" -> selectedTab = AdminTab.MAINTENANCE
+                        }
+                    }
+                )
             }
         }
 

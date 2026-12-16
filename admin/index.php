@@ -1818,7 +1818,7 @@ $aiSettings = loadAiSettings();
   <!-- Custom Admin Stylesheet -->
   <link rel="stylesheet" href="../assets/css/style.css?v=4.0" />
   <!-- AI Chatbot Stylesheet -->
-  <link rel="stylesheet" href="../assets/css/ai_chat.css?v=2.0" />
+  <link rel="stylesheet" href="../assets/css/ai_chat.css?v=3.0" />
   <!-- Admin Dashboard Stylesheet -->
   <link rel="stylesheet" href="../assets/css/admin.css?v=3.2" />
 </head>
@@ -5363,6 +5363,6 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
   }
   </script>
   <!-- AI Assistant Chatbot JS -->
-  <script src="../assets/js/ai_chat.js?v=1.0"></script>
+  <script src="../assets/js/ai_chat.js?v=3.0"></script>
 </body>
 </html>

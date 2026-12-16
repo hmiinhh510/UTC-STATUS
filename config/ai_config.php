@@ -17,7 +17,9 @@ define('AI_SETTINGS_FILE', __DIR__ . '/ai_settings.json');
 function getAllowedGeminiModels(): array {
     return [
         'gemini-1.5-flash',
+        'gemini-2.0-flash',
         'gemini-2.0-flash-exp',
+        'gemini-2.5-flash',
         'gemini-1.5-pro',
     ];
 }

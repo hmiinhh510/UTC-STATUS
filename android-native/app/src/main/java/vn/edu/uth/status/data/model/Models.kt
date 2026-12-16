@@ -220,15 +220,44 @@ data class AiChatHistoryEntry(
     val text: String
 )
 
+data class AgentToolTraceDto(
+    val tool: String = "",
+    val label: String = "",
+    val status: String = "ok",
+    val summary: String = ""
+)
+
+data class AgentConfirmationDto(
+    val title: String = "",
+    val summary: String = "",
+    val tool: String = "",
+    val args: Map<String, Any?> = emptyMap(),
+    @SerializedName("expires_at") val expiresAt: Long = 0L,
+    val token: String = ""
+)
+
+data class AgentActionDto(
+    val label: String = "",
+    val action: String = "",
+    val question: String? = null
+)
+
 data class AiChatRequest(
-    val message: String,
-    val history: List<AiChatHistoryEntry> = emptyList()
+    val message: String? = null,
+    val history: List<AiChatHistoryEntry> = emptyList(),
+    @SerializedName("confirm_action") val confirmAction: AgentConfirmationDto? = null
 )
 
 data class AiChatResponse(
     val success: Boolean = false,
     val message: String = "",
     val error: String? = null,
+    @SerializedName("agent_mode") val agentMode: Boolean = true,
+    @SerializedName("user_role") val userRole: String = "student",
+    @SerializedName("tool_traces") val toolTraces: List<AgentToolTraceDto> = emptyList(),
+    @SerializedName("pending_confirmation") val pendingConfirmation: AgentConfirmationDto? = null,
+    @SerializedName("refresh_ui") val refreshUi: Boolean = false,
+    val actions: List<AgentActionDto> = emptyList(),
     val suggestions: List<String> = emptyList(),
     val timestamp: String = ""
 )

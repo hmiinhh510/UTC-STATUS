@@ -24,7 +24,11 @@ data class ChatBubble(
     val id: Long = System.nanoTime(),
     val isUser: Boolean,
     val text: String,
-    val timestamp: String = ""
+    val timestamp: String = "",
+    val toolTraces: List<AgentToolTraceDto> = emptyList(),
+    val pendingConfirmation: AgentConfirmationDto? = null,
+    val confirmationStatus: String? = null, // null | "confirmed" | "cancelled"
+    val actions: List<AgentActionDto> = emptyList()
 )
 
 data class OtpPendingState(
@@ -58,24 +62,41 @@ data class AppUiState(
     val incidentsList: List<IncidentDto> = emptyList(),
     val lastReportId: Int? = null,
     val subscribeResult: SubscribeResponse? = null,
-    val chatMessages: List<ChatBubble> = listOf(
-        ChatBubble(
-            isUser = false,
-            text = "Xin chào! Tôi là Trợ lý ảo UTH STATUS. Bạn có thể hỏi về tình trạng LMS, Wi-Fi eduroam, cổng tín chỉ, lịch bảo trì hoặc cách gửi báo cáo sự cố."
-        )
-    ),
-    val chatSuggestions: List<String> = listOf(
-        "Có dịch vụ nào đang gặp sự cố không?",
-        "Lịch trình bảo trì trong tuần tới?",
-        "Hướng dẫn kết nối Wi-Fi eduroam?",
-        "Cổng đăng ký tín chỉ có ổn định không?"
-    ),
+    val chatMessages: List<ChatBubble> = initialAgentBubbles("student"),
+    val chatSuggestions: List<String> = initialAgentSuggestions("student"),
     val isChatLoading: Boolean = false,
 
     // Admin state
     val adminDashboard: AdminDashboardResponse? = null,
     val fifoQueue: FifoQueueResponse? = null
 )
+
+private fun initialAgentBubbles(role: String): List<ChatBubble> = listOf(
+    ChatBubble(
+        isUser = false,
+        text = if (role == "admin") {
+            "Xin chào Quản trị viên! Tôi là UTH AI Agent — có thể xem hàng đợi FIFO, tổng hợp hệ thống, đổi trạng thái dịch vụ, xử lý báo cáo FIFO hoặc bật/tắt khóa bảo trì (kèm bước xác nhận an toàn)."
+        } else {
+            "Xin chào! Tôi là UTH AI Agent — có thể trực tiếp tạo báo cáo sự cố FIFO (vd: \"Báo lỗi Wifi eduroam mất mạng ở Phòng A7.204\"), tra cứu báo cáo bạn đã gửi, đăng ký nhận thông báo và kiểm tra dịch vụ."
+        }
+    )
+)
+
+private fun initialAgentSuggestions(role: String): List<String> = if (role == "admin") {
+    listOf(
+        "Xem hàng đợi FIFO chờ xử lý",
+        "Báo cáo tổng quan hệ thống hôm nay",
+        "Chuyển dịch vụ Thư viện số sang bảo trì",
+        "Bật khóa bảo trì tổng"
+    )
+} else {
+    listOf(
+        "Báo lỗi Wifi eduroam mất mạng ở Phòng A7.204",
+        "Kiểm tra báo cáo của tôi",
+        "Đăng ký nhận thông báo qua email cho tôi",
+        "Cổng đăng ký tín chỉ có ổn định không?"
+    )
+}
 
 class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val sessionManager = SessionManager(application)
@@ -133,7 +154,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                                 currentUser = user,
                                 publicInfo = pubBody,
                                 maintenanceLock = if (lock?.locked == true && user.role != "admin") lock else null,
-                                bypassMaintenanceForAdminLogin = false
+                                bypassMaintenanceForAdminLogin = false,
+                                chatMessages = initialAgentBubbles(user.role),
+                                chatSuggestions = initialAgentSuggestions(user.role)
                             )
                         }
                         if (user.role == "admin") {
@@ -202,7 +225,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                             currentUser = user,
                             maintenanceLock = null,
                             bypassMaintenanceForAdminLogin = false,
-                            successMessage = body.message
+                            successMessage = body.message,
+                            chatMessages = initialAgentBubbles(user.role),
+                            chatSuggestions = initialAgentSuggestions(user.role)
                         )
                     }
                     if (user.role == "admin") {
@@ -522,6 +547,17 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun clearAgentChat() {
+        val role = _uiState.value.currentUser?.role ?: "student"
+        _uiState.update {
+            it.copy(
+                chatMessages = initialAgentBubbles(role),
+                chatSuggestions = initialAgentSuggestions(role),
+                isChatLoading = false
+            )
+        }
+    }
+
     fun sendAiMessage(text: String) {
         val clean = text.trim()
         if (clean.isEmpty()) return
@@ -545,10 +581,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                             chatMessages = it.chatMessages + ChatBubble(
                                 isUser = false,
                                 text = body.message,
-                                timestamp = body.timestamp
+                                timestamp = body.timestamp,
+                                toolTraces = body.toolTraces,
+                                pendingConfirmation = body.pendingConfirmation,
+                                actions = body.actions
                             ),
                             chatSuggestions = body.suggestions.ifEmpty { it.chatSuggestions }
                         )
+                    }
+                    if (body.refreshUi) {
+                        refreshDashboardForCurrentRole()
                     }
                 } else {
                     val err = ApiClient.parseError(res)
@@ -563,10 +605,81 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update {
                     it.copy(
                         isChatLoading = false,
-                        chatMessages = it.chatMessages + ChatBubble(isUser = false, text = "Không thể kết nối Trợ lý AI: ${e.localizedMessage}")
+                        chatMessages = it.chatMessages + ChatBubble(isUser = false, text = "Không thể kết nối AI Agent: ${e.localizedMessage}")
                     )
                 }
             }
+        }
+    }
+
+    fun confirmAgentAction(bubbleId: Long, confirmation: AgentConfirmationDto) {
+        _uiState.update { state ->
+            state.copy(
+                isChatLoading = true,
+                chatMessages = state.chatMessages.map {
+                    if (it.id == bubbleId) it.copy(confirmationStatus = "confirmed") else it
+                }
+            )
+        }
+        viewModelScope.launch {
+            try {
+                val res = api.sendAiChat(AiChatRequest(confirmAction = confirmation))
+                val body = res.body()
+                if (res.isSuccessful && body?.success == true) {
+                    _uiState.update {
+                        it.copy(
+                            isChatLoading = false,
+                            chatMessages = it.chatMessages + ChatBubble(
+                                isUser = false,
+                                text = body.message,
+                                timestamp = body.timestamp,
+                                toolTraces = body.toolTraces,
+                                actions = body.actions
+                            ),
+                            chatSuggestions = body.suggestions.ifEmpty { it.chatSuggestions }
+                        )
+                    }
+                    if (body.refreshUi) {
+                        refreshDashboardForCurrentRole()
+                    }
+                } else {
+                    val err = ApiClient.parseError(res)
+                    _uiState.update {
+                        it.copy(
+                            isChatLoading = false,
+                            chatMessages = it.chatMessages + ChatBubble(isUser = false, text = err.message)
+                        )
+                    }
+                }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isChatLoading = false,
+                        chatMessages = it.chatMessages + ChatBubble(isUser = false, text = "Lỗi xác nhận thao tác: ${e.localizedMessage}")
+                    )
+                }
+            }
+        }
+    }
+
+    fun cancelAgentAction(bubbleId: Long) {
+        _uiState.update { state ->
+            state.copy(
+                chatMessages = state.chatMessages.map {
+                    if (it.id == bubbleId) it.copy(confirmationStatus = "cancelled") else it
+                }
+            )
+        }
+    }
+
+    private fun refreshDashboardForCurrentRole() {
+        val role = _uiState.value.currentUser?.role
+        if (role == "admin") {
+            loadAdminDashboard()
+            loadFifoQueue()
+        } else {
+            loadStudentDashboard()
+            loadMaintenancesAndIncidents()
         }
     }
 

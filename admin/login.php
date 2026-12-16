@@ -963,7 +963,7 @@ try {
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
   <link rel="stylesheet" href="../assets/css/style.css?v=2.3" />
   <!-- AI Chatbot Stylesheet -->
-  <link rel="stylesheet" href="../assets/css/ai_chat.css?v=1.0" />
+  <link rel="stylesheet" href="../assets/css/ai_chat.css?v=3.0" />
   
   <style>
     :root {
@@ -2659,7 +2659,7 @@ $incStatusLabels = [
     });
   </script>
   <!-- AI Assistant Chatbot JS -->
-  <script src="../assets/js/ai_chat.js?v=1.0"></script>
+  <script src="../assets/js/ai_chat.js?v=3.0"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', function () {

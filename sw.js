@@ -1,5 +1,5 @@
 /* UTH STATUS Service Worker v1.0 (Network-First for PHP/API, Cache-First for static assets) */
-const CACHE_NAME = 'uth-status-static-v1';
+const CACHE_NAME = 'uth-status-static-v2';
 const OFFLINE_URL = '/offline.html';
 const PRECACHE_ASSETS = [
   '/offline.html',

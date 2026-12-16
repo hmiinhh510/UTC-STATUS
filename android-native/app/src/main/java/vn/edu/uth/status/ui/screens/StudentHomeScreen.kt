@@ -45,7 +45,7 @@ enum class StudentTab(val label: String) {
     MAINTENANCE("Bảo trì"),
     REPORT("Báo sự cố"),
     SUBSCRIBE("Thông báo"),
-    AI_CHAT("Trợ lý AI")
+    AI_CHAT("AI Agent")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -159,7 +159,16 @@ fun StudentHomeScreen(
                 }
 
                 StudentTab.AI_CHAT -> {
-                    StudentAiChatTab(uiState = uiState, viewModel = viewModel)
+                    AiAgentChatView(
+                        uiState = uiState,
+                        viewModel = viewModel,
+                        onActionNavigate = { act ->
+                            when (act) {
+                                "openIncidentModal" -> selectedTab = StudentTab.REPORT
+                                "openMaintenanceModal" -> selectedTab = StudentTab.MAINTENANCE
+                            }
+                        }
+                    )
                 }
             }
 
@@ -769,101 +778,6 @@ private fun StudentSubscribeTab(
             shape = RoundedCornerShape(12.dp)
         ) {
             Text("Đăng ký nhận thông báo", fontWeight = FontWeight.Bold)
-        }
-    }
-}
-
-@Composable
-private fun StudentAiChatTab(
-    uiState: AppUiState,
-    viewModel: AppViewModel
-) {
-    var inputText by remember { mutableStateOf("") }
-
-    Column(modifier = Modifier.fillMaxSize()) {
-        LazyColumn(
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            contentPadding = PaddingValues(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            items(uiState.chatMessages, key = { it.id }) { msg ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = if (msg.isUser) Arrangement.End else Arrangement.Start
-                ) {
-                    Surface(
-                        color = if (msg.isUser) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.widthIn(max = 310.dp)
-                    ) {
-                        Column(modifier = Modifier.padding(12.dp)) {
-                            Text(
-                                text = msg.text,
-                                color = if (msg.isUser) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                                style = MaterialTheme.typography.bodyMedium
-                            )
-                            if (msg.timestamp.isNotBlank()) {
-                                Text(
-                                    msg.timestamp,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(top = 4.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (uiState.isChatLoading) {
-                item {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                        Text("Trợ lý AI đang trả lời...", style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-            }
-        }
-
-        // Quick Suggestion Chips
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 12.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            uiState.chatSuggestions.forEach { chip ->
-                SuggestionChip(
-                    onClick = { viewModel.sendAiMessage(chip) },
-                    label = { Text(chip, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                )
-            }
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            OutlinedTextField(
-                value = inputText,
-                onValueChange = { inputText = it },
-                placeholder = { Text("Hỏi Trợ lý UTH STATUS...") },
-                singleLine = true,
-                shape = RoundedCornerShape(24.dp),
-                modifier = Modifier.weight(1f)
-            )
-            FilledIconButton(
-                onClick = {
-                    val q = inputText
-                    inputText = ""
-                    viewModel.sendAiMessage(q)
-                },
-                enabled = inputText.isNotBlank() && !uiState.isChatLoading
-            ) {
-                Icon(Icons.Default.Send, contentDescription = "Gửi")
-            }
         }
     }
 }

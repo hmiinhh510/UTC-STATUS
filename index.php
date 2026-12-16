@@ -146,7 +146,7 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
   <!-- Base & Modal Stylesheet -->
   <link rel="stylesheet" href="assets/css/style.css?v=4.0" />
   <!-- AI Chatbot Stylesheet -->
-  <link rel="stylesheet" href="assets/css/ai_chat.css?v=2.0" />
+  <link rel="stylesheet" href="assets/css/ai_chat.css?v=3.0" />
   <!-- Modern Dashboard Stylesheet -->
   <link rel="stylesheet" href="assets/css/uth-modern.css?v=2.3" />
   <script>
@@ -1265,7 +1265,7 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
   <!-- Application JS -->
   <script src="assets/js/app.js?v=4.2"></script>
   <!-- AI Assistant Chatbot JS -->
-  <script src="assets/js/ai_chat.js?v=1.1"></script>
+  <script src="assets/js/ai_chat.js?v=3.0"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', function () {

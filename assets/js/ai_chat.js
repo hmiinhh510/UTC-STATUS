@@ -1,22 +1,20 @@
 /**
- * UTH STATUS – AI Assistant Client Script v2.0
- * Trợ lý ảo AI thông minh Trường Đại học Giao thông Vận tải (UTH)
- * Hỗ trợ Web Audio Chime, Phóng to/Thu nhỏ, Action Triggers, Copy Message, Multi-turn History
+ * UTH STATUS – Autonomous AI Agent Client Script v3.0
+ * Hỗ trợ: Tool Execution Traces, Role-Aware Agent (Student & Admin),
+ *         Human-in-the-Loop Confirmation Cards, Auto UI Refresh
  */
 
 (function () {
   'use strict';
 
-  // Xác định đường dẫn tương đối tới API
   const getApiUrl = () => {
     const isInsideAdmin = window.location.pathname.includes('/admin');
     return isInsideAdmin ? '../api/ai_chat.php' : 'api/ai_chat.php';
   };
 
-  // Safe Escape HTML
   function escapeHtml(str) {
-    if (!str) return '';
-    return str
+    if (str === null || str === undefined) return '';
+    return String(str)
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
@@ -24,25 +22,19 @@
       .replace(/'/g, '&#039;');
   }
 
-  // Markdown Parser đơn giản & an toàn
   function renderMarkdown(rawText) {
     if (!rawText) return '';
     let escaped = escapeHtml(rawText);
-
-    // In đậm **text**
     escaped = escaped.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
-    // In nghiêng *text*
     escaped = escaped.replace(/\*(.*?)\*/g, '<em>$1</em>');
-    // Code inline `code`
     escaped = escaped.replace(/`([^`]+)`/g, '<code class="bg-light px-1 py-0.5 rounded border text-danger small font-monospace">$1</code>');
-    // Dòng mới
     escaped = escaped.replace(/\n/g, '<br>');
-
     return escaped;
   }
 
-  // Quản lý lịch sử hội thoại trong sessionStorage
-  const STORAGE_KEY = 'uth_ai_chat_history_v2';
+  const STORAGE_KEY = 'uth_ai_agent_history_v3';
+  let currentUserRole = window.location.pathname.includes('/admin') ? 'admin' : 'student';
+
   function loadHistory() {
     try {
       const data = sessionStorage.getItem(STORAGE_KEY);
@@ -54,31 +46,23 @@
 
   function saveHistory(messages) {
     try {
-      sessionStorage.setItem(STORAGE_KEY, JSON.stringify(messages.slice(-25))); // Giữ tối đa 25 tin gần nhất
+      sessionStorage.setItem(STORAGE_KEY, JSON.stringify(messages.slice(-25)));
     } catch (e) {}
   }
 
-  // Âm thanh thông báo nhẹ nhàng qua Web Audio API (0 byte, không cần file mp3)
   let audioCtx = null;
   function playNotificationChime() {
     try {
       const soundEnabled = localStorage.getItem('uth_ai_sound') !== 'false';
       if (!soundEnabled) return;
-
       if (!audioCtx) {
         const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-        if (AudioContextClass) {
-          audioCtx = new AudioContextClass();
-        }
+        if (AudioContextClass) audioCtx = new AudioContextClass();
       }
       if (!audioCtx) return;
-      if (audioCtx.state === 'suspended') {
-        audioCtx.resume();
-      }
+      if (audioCtx.state === 'suspended') audioCtx.resume();
 
       const now = audioCtx.currentTime;
-
-      // Tone 1: 587.33 Hz (D5)
       const osc1 = audioCtx.createOscillator();
       const gain1 = audioCtx.createGain();
       osc1.type = 'sine';
@@ -90,7 +74,6 @@
       osc1.start(now);
       osc1.stop(now + 0.22);
 
-      // Tone 2: 880 Hz (A5)
       const osc2 = audioCtx.createOscillator();
       const gain2 = audioCtx.createGain();
       osc2.type = 'sine';
@@ -101,15 +84,31 @@
       gain2.connect(audioCtx.destination);
       osc2.start(now + 0.08);
       osc2.stop(now + 0.35);
-    } catch (e) {
-      // Bỏ qua nếu trình duyệt chặn audio autoplay
-    }
+    } catch (e) {}
   }
 
-  // Điều phối các hành động tương tác (Interactive Actions)
+  function triggerLiveUiRefresh() {
+    const isInsideAdmin = window.location.pathname.includes('/admin');
+    try {
+      if (!isInsideAdmin && typeof window.fetchStatusData === 'function') {
+        window.fetchStatusData();
+      } else if (isInsideAdmin && typeof window.loadFifoIncidents === 'function') {
+        window.loadFifoIncidents();
+      }
+      window.dispatchEvent(new CustomEvent('uth-agent-refreshed'));
+    } catch (e) {}
+  }
+
   function handleActionClick(actionName, optionalQuestion) {
-    if (optionalQuestion) {
-      window.utcAiAskSuggestion(optionalQuestion);
+    if (actionName === 'askSuggestion' || optionalQuestion) {
+      if (optionalQuestion) {
+        window.utcAiAskSuggestion(optionalQuestion);
+        return;
+      }
+    }
+
+    if (actionName === 'reloadPage') {
+      window.location.reload();
       return;
     }
 
@@ -151,19 +150,15 @@
       }
     }
 
-    if (actionName === 'openUptimeModal') {
-      if (!isInsideAdmin) {
-        const modalEl = document.getElementById('modalUptimeHistory');
-        if (modalEl && typeof bootstrap !== 'undefined') {
-          bootstrap.Modal.getOrCreateInstance(modalEl).show();
-          window.utcAiToggle(false);
-          return;
-        }
+    if (actionName === 'openUptimeModal' && !isInsideAdmin) {
+      const modalEl = document.getElementById('modalUptimeHistory');
+      if (modalEl && typeof bootstrap !== 'undefined') {
+        bootstrap.Modal.getOrCreateInstance(modalEl).show();
+        window.utcAiToggle(false);
       }
     }
   }
 
-  // Sao chép nội dung tin nhắn bot
   function copyMessageText(btnEl, rawText) {
     if (!navigator.clipboard) {
       const ta = document.createElement('textarea');
@@ -175,34 +170,82 @@
     } else {
       navigator.clipboard.writeText(rawText);
     }
-
     const origHtml = btnEl.innerHTML;
     btnEl.innerHTML = '<i class="fa-solid fa-check text-success"></i> Đã chép!';
-    setTimeout(() => {
-      btnEl.innerHTML = origHtml;
-    }, 1800);
+    setTimeout(() => { btnEl.innerHTML = origHtml; }, 1800);
   }
 
-  // Tạo UI Widget vào trang
+  function buildWelcomePayload(role) {
+    if (role === 'admin') {
+      return {
+        text: "🤖 **Xin chào Quản trị viên!**\n\nMình là **UTH AI Agent** — có thể trực tiếp truy vấn và điều phối hệ thống giúp bạn:\n• 📥 Xem **hàng đợi FIFO** & **báo cáo tổng quan** tức thì.\n• ⚙️ **Đổi trạng thái dịch vụ**, **xử lý báo cáo FIFO**, **tạo lịch bảo trì** hoặc **bật/tắt khóa tổng 503** (luôn có bước bấm Xác nhận an toàn).\n\nBạn muốn Agent thực hiện tác vụ nào?",
+        suggestions: [
+          "Xem hàng đợi FIFO chờ xử lý",
+          "Báo cáo tổng quan hệ thống hôm nay",
+          "Chuyển dịch vụ Thư viện số sang bảo trì",
+          "Bật khóa bảo trì tổng"
+        ],
+        actions: [
+          { label: "📥 Mở Hàng Đợi FIFO", action: "openIncidentModal" },
+          { label: "🛠️ Quản Lý Bảo Trì", action: "openMaintenanceModal" }
+        ]
+      };
+    }
+
+    if (role === 'student') {
+      return {
+        text: "🤖 **Xin chào!**\n\nMình là **UTH AI Agent** — trợ lý tự hành có thể trực tiếp thao tác giúp bạn:\n• ⚠️ **Tạo báo cáo sự cố FIFO** bằng câu nói tự nhiên (ví dụ: *\"Báo lỗi Wifi eduroam mất mạng ở Phòng A7.204\"*).\n• 📋 **Kiểm tra tiến độ báo cáo** bạn đã gửi & **đăng ký nhận thông báo** email.\n• 🟢 Tra cứu trạng thái **LMS, Eduroam, Cổng tín chỉ** & lịch bảo trì trực tiếp.\n\nHãy ra lệnh hoặc chọn tác vụ bên dưới nhé!",
+        suggestions: [
+          "Báo lỗi Wifi eduroam mất mạng ở Phòng A7.204",
+          "Kiểm tra báo cáo của tôi",
+          "Đăng ký nhận thông báo qua email cho tôi",
+          "🎓 Cổng đăng ký tín chỉ có ổn định không?"
+        ],
+        actions: [
+          { label: "⚠️ Mở Form Báo Sự Cố", action: "openIncidentModal" },
+          { label: "🛠️ Lịch Bảo Trì", action: "openMaintenanceModal" }
+        ]
+      };
+    }
+
+    return {
+      text: "🤖 **Xin chào!**\n\nMình là **UTH AI Agent**. Hãy hỏi mình về tình trạng **LMS Moodle, Wifi eduroam, Cổng tín chỉ**, lịch bảo trì hoặc hướng dẫn liên hệ CNTT (đăng nhập để Agent tạo báo cáo & kiểm tra tiến độ trực tiếp!).",
+      suggestions: [
+        "🎓 Cổng đăng ký tín chỉ có ổn định không?",
+        "⚠️ Có dịch vụ nào đang gặp sự cố không?",
+        "🛠️ Lịch bảo trì trong tuần tới?",
+        "📶 Hướng dẫn kết nối Wi-Fi eduroam?"
+      ],
+      actions: []
+    };
+  }
+
+  function updateHeaderRoleSubtitle(role) {
+    const statusEl = document.getElementById('utcAiStatusSubtitle');
+    if (!statusEl) return;
+    const roleText = role === 'admin'
+      ? 'Agent Quản trị • Điều phối trực tiếp'
+      : (role === 'student' ? 'Agent Sinh viên • Tác vụ tự động' : 'Trực tuyến • Hỗ trợ 24/7');
+    statusEl.innerHTML = `<span class="badge bg-success p-1 rounded-circle" style="width:7px;height:7px;"></span> ${roleText}`;
+  }
+
   function initAiChatWidget() {
     if (document.getElementById('utcAiChatLauncher')) return;
 
-    // 1. Thêm Launcher Button
     const launcher = document.createElement('div');
     launcher.id = 'utcAiChatLauncher';
     launcher.className = 'utc-ai-launcher';
     launcher.innerHTML = `
       <div class="utc-ai-pill-label" id="utcAiPill" onclick="window.utcAiToggle(true)">
-        <span>Hỏi Trợ lý AI UTH ✨</span>
+        <span>UTH AI Agent ✨</span>
       </div>
-      <button class="utc-ai-btn" id="utcAiBtn" title="Trợ lý ảo UTH STATUS (Hỏi sự cố, LMS, Wifi...)" onclick="window.utcAiToggle()">
+      <button class="utc-ai-btn" id="utcAiBtn" title="UTH AI Agent (Tự động tra cứu & thực thi tác vụ)" onclick="window.utcAiToggle()">
         <i class="fa-solid fa-robot"></i>
         <span class="utc-ai-online-dot"></span>
       </button>
     `;
     document.body.appendChild(launcher);
 
-    // 2. Thêm Chat Window Modal
     const isSoundOn = localStorage.getItem('uth_ai_sound') !== 'false';
     const windowEl = document.createElement('div');
     windowEl.id = 'utcAiChatWindow';
@@ -214,10 +257,10 @@
             <i class="fa-solid fa-robot"></i>
           </div>
           <div class="utc-ai-title-group">
-            <h6>Trợ Lý Ảo UTH STATUS</h6>
-            <div class="utc-ai-status-text">
+            <h6>UTH AI Agent</h6>
+            <div class="utc-ai-status-text" id="utcAiStatusSubtitle">
               <span class="badge bg-success p-1 rounded-circle" style="width:7px;height:7px;"></span>
-              Trực tuyến • Hỗ trợ 24/7
+              Agent tự động thực thi • 24/7
             </div>
           </div>
         </div>
@@ -228,7 +271,7 @@
           <button class="utc-ai-tool-btn" id="utcAiMaxBtn" onclick="window.utcAiToggleMaximize()" title="Phóng to / Thu nhỏ">
             <i class="fa-solid fa-up-right-and-down-left-from-center"></i>
           </button>
-          <button class="utc-ai-tool-btn" onclick="window.utcAiClearChat()" title="Xóa đoạn chat">
+          <button class="utc-ai-tool-btn" onclick="window.utcAiClearChat()" title="Làm mới phiên Agent">
             <i class="fa-solid fa-trash-can"></i>
           </button>
           <button class="utc-ai-tool-btn" onclick="window.utcAiToggle(false)" title="Đóng cửa sổ">
@@ -244,18 +287,17 @@
           type="text" 
           id="utcAiInput" 
           class="utc-ai-input" 
-          placeholder="Hỏi về sự cố, LMS, Wifi eduroam, tín chỉ..." 
+          placeholder="Ra lệnh hoặc hỏi AI Agent (vd: Báo lỗi Wifi...)" 
           maxlength="500" 
           autocomplete="off"
         />
-        <button class="utc-ai-send-btn" id="utcAiSendBtn" onclick="window.utcAiSendMessage()" title="Gửi câu hỏi">
+        <button class="utc-ai-send-btn" id="utcAiSendBtn" onclick="window.utcAiSendMessage()" title="Gửi yêu cầu">
           <i class="fa-solid fa-paper-plane"></i>
         </button>
       </div>
     `;
     document.body.appendChild(windowEl);
 
-    // Lắng nghe sự kiện phím
     const inputEl = document.getElementById('utcAiInput');
     inputEl.addEventListener('keydown', function (e) {
       if (e.key === 'Enter') {
@@ -273,38 +315,45 @@
       }
     });
 
-    // Render tin nhắn đã lưu hoặc tin mở đầu
-    renderInitialMessages();
+    // Truy vấn role thực tế của phiên hiện tại trước khi hiển thị lời chào Agent
+    fetch(getApiUrl(), { method: 'GET', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((meta) => {
+        if (meta && meta.user_role) {
+          currentUserRole = meta.user_role;
+        }
+        updateHeaderRoleSubtitle(currentUserRole);
+        renderInitialMessages();
+      })
+      .catch(() => {
+        updateHeaderRoleSubtitle(currentUserRole);
+        renderInitialMessages();
+      });
   }
 
-  // Render tin nhắn
   function renderInitialMessages() {
     const history = loadHistory();
     const container = document.getElementById('utcAiMessages');
+    if (!container) return;
     container.innerHTML = '';
 
     if (history.length === 0) {
-      // Tin nhắn mở đầu mặc định
-      appendBotMessage(
-        "👋 **Xin chào bạn!**\n\nMình là **Trợ lý số UTH STATUS**, sẵn sàng hỗ trợ bạn tra cứu trực tiếp:\n• 🟢 Trạng thái hệ thống: **LMS Moodle, Wifi eduroam, Cổng tín chỉ**\n• 🛠️ Sự cố đang giải quyết & lịch trình bảo trì trong tuần.\n• 📞 Đường dây nóng hỗ trợ CNTT & hướng dẫn khắc phục sự cố.\n\nBạn có thể gõ câu hỏi hoặc bấm vào các câu hỏi mẫu bên dưới nhé!",
-        [
-          "🎓 Cổng đăng ký tín chỉ có ổn định không?",
-          "⚠️ Có dịch vụ nào đang gặp sự cố không?",
-          "🛠️ Lịch bảo trì trong tuần tới?",
-          "📶 Hướng dẫn kết nối Wi-Fi eduroam?"
-        ],
-        [
-          { label: "⚠️ Báo Cáo Sự Cố", action: "openIncidentModal" },
-          { label: "🛠️ Lịch Bảo Trì", action: "openMaintenanceModal" }
-        ],
-        false
-      );
+      const welcome = buildWelcomePayload(currentUserRole);
+      appendBotMessage(welcome.text, welcome.suggestions, welcome.actions, [], null, false, false);
     } else {
       history.forEach((m) => {
         if (m.role === 'user') {
           appendUserMessage(m.text, false);
         } else {
-          appendBotMessage(m.text, m.suggestions || [], m.actions || [], false);
+          appendBotMessage(
+            m.text,
+            m.suggestions || [],
+            m.actions || [],
+            m.tool_traces || [],
+            null,
+            false,
+            false
+          );
         }
       });
       scrollToBottom();
@@ -331,60 +380,160 @@
     }
   }
 
-  function appendBotMessage(markdownText, suggestions = [], actions = [], save = true) {
+  function submitAgentConfirmation(confirmationPayload, cardEl) {
+    if (!confirmationPayload) return;
+    cardEl.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+    showTypingIndicator();
+
+    fetch(getApiUrl(), {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json; charset=UTF-8',
+        'X-Requested-With': 'XMLHttpRequest'
+      },
+      body: JSON.stringify({ confirm_action: confirmationPayload })
+    })
+      .then((res) => res.json())
+      .then((data) => {
+        removeTypingIndicator();
+        cardEl.querySelectorAll('.utc-ai-confirm-actions').forEach((el) => {
+          el.innerHTML = `<span class="small fw-semibold text-success">✓ Đã gửi xác nhận thực thi</span>`;
+        });
+        if (data && data.success && data.message) {
+          appendBotMessage(
+            data.message,
+            data.suggestions || [],
+            data.actions || [],
+            data.tool_traces || [],
+            null,
+            true,
+            !!data.refresh_ui
+          );
+        } else {
+          appendBotMessage(
+            '⚠️ ' + ((data && data.error) || 'Không thể thực thi thao tác xác nhận.'),
+            [],
+            [],
+            (data && data.tool_traces) || [],
+            null,
+            true,
+            false
+          );
+        }
+      })
+      .catch(() => {
+        removeTypingIndicator();
+        appendBotMessage('❌ Mất kết nối khi xác nhận thực thi.', [], [], [], null, true, false);
+      });
+  }
+
+  function appendBotMessage(
+    markdownText,
+    suggestions = [],
+    actions = [],
+    toolTraces = [],
+    pendingConfirmation = null,
+    save = true,
+    refreshUi = false
+  ) {
     const container = document.getElementById('utcAiMessages');
     const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
     const group = document.createElement('div');
     group.className = 'utc-ai-msg-group bot';
 
-    // 1. Action Buttons Container
+    let tracesHtml = '';
+    if (Array.isArray(toolTraces) && toolTraces.length > 0) {
+      tracesHtml = `<div class="utc-ai-traces">`;
+      toolTraces.forEach((tr) => {
+        const st = escapeHtml(tr.status || 'ok');
+        const lbl = escapeHtml(tr.label || tr.tool || 'Agent Tool');
+        const sum = tr.summary ? `: ${escapeHtml(tr.summary)}` : '';
+        tracesHtml += `<span class="utc-ai-trace-pill status-${st}">⚡ ${lbl}${sum}</span>`;
+      });
+      tracesHtml += `</div>`;
+    }
+
+    let confirmHtml = '';
+    if (pendingConfirmation && pendingConfirmation.tool && pendingConfirmation.token) {
+      confirmHtml = `
+        <div class="utc-ai-confirm-card">
+          <div class="utc-ai-confirm-title">🔐 ${escapeHtml(pendingConfirmation.title || 'Xác nhận thao tác')}</div>
+          <div class="utc-ai-confirm-summary">${escapeHtml(pendingConfirmation.summary || '')}</div>
+          <div class="utc-ai-confirm-actions">
+            <button type="button" class="utc-ai-confirm-btn confirm">✅ Xác nhận thực thi</button>
+            <button type="button" class="utc-ai-confirm-btn cancel">❌ Hủy</button>
+          </div>
+        </div>
+      `;
+    }
+
     let actionsHtml = '';
     if (actions && actions.length > 0) {
       actionsHtml = `<div class="utc-ai-actions-container">`;
-      actions.forEach((act, idx) => {
-        const safeLabel = escapeHtml(act.label || 'Xem chi tiết');
-        const actionAttr = escapeHtml(act.action || '');
-        const qAttr = escapeHtml(act.question || '');
-        actionsHtml += `<button type="button" class="utc-ai-action-btn" data-act="${actionAttr}" data-q="${qAttr}">${safeLabel}</button>`;
+      actions.forEach((act) => {
+        actionsHtml += `<button type="button" class="utc-ai-action-btn" data-act="${escapeHtml(act.action || '')}" data-q="${escapeHtml(act.question || '')}">${escapeHtml(act.label || 'Xem chi tiết')}</button>`;
       });
       actionsHtml += `</div>`;
     }
 
-    // 2. Suggestion Chips
+    if (refreshUi && window.location.pathname.includes('/admin')) {
+      actionsHtml += `<div class="utc-ai-actions-container"><button type="button" class="utc-ai-action-btn" data-act="reloadPage" data-q="">🔄 Tải lại giao diện quản trị để cập nhật bảng</button></div>`;
+    }
+
     let chipsHtml = '';
     if (suggestions && suggestions.length > 0) {
       chipsHtml = `<div class="utc-ai-chips-container">`;
       suggestions.forEach((s) => {
-        chipsHtml += `<button type="button" class="utc-ai-chip" onclick="window.utcAiAskSuggestion('${escapeHtml(s)}')">${escapeHtml(s)}</button>`;
+        const safeS = escapeHtml(s);
+        chipsHtml += `<button type="button" class="utc-ai-chip" data-suggest="${safeS}">${safeS}</button>`;
       });
       chipsHtml += `</div>`;
     }
 
     group.innerHTML = `
       <div class="utc-ai-bubble">
+        ${tracesHtml}
         ${renderMarkdown(markdownText)}
+        ${confirmHtml}
         ${actionsHtml}
         ${chipsHtml}
       </div>
       <div class="utc-ai-time-row">
-        <span class="utc-ai-time">${timeStr} • UTH Assistant</span>
+        <span class="utc-ai-time">${timeStr} • UTH AI Agent</span>
         <button type="button" class="utc-ai-copy-btn" title="Sao chép tin nhắn">
           <i class="fa-regular fa-copy"></i> Chép
         </button>
       </div>
     `;
 
-    // Gán sự kiện click cho các nút Action
-    group.querySelectorAll('.utc-ai-action-btn').forEach((btn) => {
-      btn.addEventListener('click', function () {
-        const act = this.getAttribute('data-act');
-        const q = this.getAttribute('data-q');
-        handleActionClick(act, q);
+    group.querySelectorAll('.utc-ai-chip').forEach((chipBtn) => {
+      chipBtn.addEventListener('click', function () {
+        window.utcAiAskSuggestion(this.getAttribute('data-suggest') || this.textContent);
       });
     });
 
-    // Gán sự kiện copy
+    const confirmCard = group.querySelector('.utc-ai-confirm-card');
+    if (confirmCard && pendingConfirmation) {
+      const btnConfirm = confirmCard.querySelector('.utc-ai-confirm-btn.confirm');
+      const btnCancel = confirmCard.querySelector('.utc-ai-confirm-btn.cancel');
+      if (btnConfirm) {
+        btnConfirm.addEventListener('click', () => submitAgentConfirmation(pendingConfirmation, confirmCard));
+      }
+      if (btnCancel) {
+        btnCancel.addEventListener('click', () => {
+          confirmCard.querySelector('.utc-ai-confirm-actions').innerHTML =
+            '<span class="small text-muted">Đã hủy thao tác.</span>';
+        });
+      }
+    }
+
+    group.querySelectorAll('.utc-ai-action-btn').forEach((btn) => {
+      btn.addEventListener('click', function () {
+        handleActionClick(this.getAttribute('data-act'), this.getAttribute('data-q'));
+      });
+    });
+
     const copyBtn = group.querySelector('.utc-ai-copy-btn');
     if (copyBtn) {
       copyBtn.addEventListener('click', function () {
@@ -395,6 +544,10 @@
     container.appendChild(group);
     scrollToBottom();
 
+    if (refreshUi) {
+      triggerLiveUiRefresh();
+    }
+
     if (save) {
       const history = loadHistory();
       history.push({
@@ -402,6 +555,7 @@
         text: markdownText,
         suggestions: suggestions,
         actions: actions,
+        tool_traces: toolTraces,
         time: timeStr
       });
       saveHistory(history);
@@ -415,11 +569,7 @@
     const typing = document.createElement('div');
     typing.id = 'utcAiTyping';
     typing.className = 'utc-ai-typing';
-    typing.innerHTML = `
-      <div class="utc-ai-dot"></div>
-      <div class="utc-ai-dot"></div>
-      <div class="utc-ai-dot"></div>
-    `;
+    typing.innerHTML = '<div class="utc-ai-dot"></div><div class="utc-ai-dot"></div><div class="utc-ai-dot"></div>';
     container.appendChild(typing);
     scrollToBottom();
   }
@@ -431,16 +581,12 @@
 
   function scrollToBottom() {
     const container = document.getElementById('utcAiMessages');
-    if (container) {
-      container.scrollTop = container.scrollHeight;
-    }
+    if (container) container.scrollTop = container.scrollHeight;
   }
 
-  // ── CÁC HÀM PUBLIC ĐIỀU KHIỂN (GLOBAL API) ───────────────────
   window.utcAiToggle = function (forceState) {
     const win = document.getElementById('utcAiChatWindow');
     if (!win) return;
-
     const isOpen = win.classList.contains('open');
     const shouldOpen = typeof forceState === 'boolean' ? forceState : !isOpen;
 
@@ -461,15 +607,11 @@
     const win = document.getElementById('utcAiChatWindow');
     const maxBtn = document.getElementById('utcAiMaxBtn');
     if (!win || !maxBtn) return;
-
     const isMax = win.classList.toggle('maximized');
-    if (isMax) {
-      maxBtn.innerHTML = '<i class="fa-solid fa-down-left-and-up-right-to-center"></i>';
-      maxBtn.title = 'Thu nhỏ kích thước';
-    } else {
-      maxBtn.innerHTML = '<i class="fa-solid fa-up-right-and-down-left-from-center"></i>';
-      maxBtn.title = 'Phóng to kích thước';
-    }
+    maxBtn.innerHTML = isMax
+      ? '<i class="fa-solid fa-down-left-and-up-right-to-center"></i>'
+      : '<i class="fa-solid fa-up-right-and-down-left-from-center"></i>';
+    maxBtn.title = isMax ? 'Thu nhỏ kích thước' : 'Phóng to kích thước';
     scrollToBottom();
   };
 
@@ -478,23 +620,18 @@
     const current = localStorage.getItem('uth_ai_sound') !== 'false';
     const newState = !current;
     localStorage.setItem('uth_ai_sound', newState ? 'true' : 'false');
-
     if (soundBtn) {
-      if (newState) {
-        soundBtn.classList.add('active');
-        soundBtn.innerHTML = '<i class="fa-solid fa-volume-high"></i>';
-        soundBtn.title = 'Tắt âm thanh';
-        playNotificationChime();
-      } else {
-        soundBtn.classList.remove('active');
-        soundBtn.innerHTML = '<i class="fa-solid fa-volume-xmark"></i>';
-        soundBtn.title = 'Bật âm thanh';
-      }
+      soundBtn.classList.toggle('active', newState);
+      soundBtn.innerHTML = newState
+        ? '<i class="fa-solid fa-volume-high"></i>'
+        : '<i class="fa-solid fa-volume-xmark"></i>';
+      soundBtn.title = newState ? 'Tắt âm thanh' : 'Bật âm thanh';
+      if (newState) playNotificationChime();
     }
   };
 
   window.utcAiClearChat = function () {
-    if (confirm('Bạn có muốn xóa toàn bộ lịch sử trò chuyện không?')) {
+    if (confirm('Bạn có muốn xóa toàn bộ lịch sử trò chuyện với Agent không?')) {
       sessionStorage.removeItem(STORAGE_KEY);
       renderInitialMessages();
     }
@@ -516,28 +653,21 @@
     const message = input.value.trim();
     if (!message) return;
 
-    // 1. Hiển thị tin nhắn người dùng
     appendUserMessage(message, true);
     input.value = '';
     input.disabled = true;
     sendBtn.disabled = true;
-
     showTypingIndicator();
 
-    // 2. Gửi request tới Backend API kèm lịch sử hội thoại gần nhất
-    const apiUrl = getApiUrl();
-    const history = loadHistory().slice(-6); // 6 tin nhắn gần nhất để duy trì ngữ cảnh
+    const history = loadHistory().slice(-6);
 
-    fetch(apiUrl, {
+    fetch(getApiUrl(), {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json; charset=UTF-8',
         'X-Requested-With': 'XMLHttpRequest'
       },
-      body: JSON.stringify({
-        message: message,
-        history: history
-      })
+      body: JSON.stringify({ message: message, history: history })
     })
       .then((res) => res.json())
       .then((data) => {
@@ -546,18 +676,29 @@
         sendBtn.disabled = false;
         input.focus();
 
-        if (data.success && data.message) {
-          appendBotMessage(data.message, data.suggestions || [], data.actions || [], true);
+        if (data && data.success && data.message) {
+          appendBotMessage(
+            data.message,
+            data.suggestions || [],
+            data.actions || [],
+            data.tool_traces || [],
+            data.pending_confirmation || null,
+            true,
+            !!data.refresh_ui
+          );
         } else {
           appendBotMessage(
-            '⚠️ ' + (data.error || 'Hệ thống đang bận. Vui lòng thử lại sau giây lát!'),
-            ['🎓 Cổng đăng ký tín chỉ', '⚠️ Dịch vụ nào lỗi?'],
+            '⚠️ ' + ((data && data.error) || 'Hệ thống đang bận. Vui lòng thử lại sau giây lát!'),
+            defaultSuggestionsFallback(),
             [{ label: '⚠️ Báo Cáo Sự Cố', action: 'openIncidentModal' }],
-            true
+            (data && data.tool_traces) || [],
+            null,
+            true,
+            false
           );
         }
       })
-      .catch((err) => {
+      .catch(() => {
         removeTypingIndicator();
         input.disabled = false;
         sendBtn.disabled = false;
@@ -566,12 +707,20 @@
           '❌ Không thể kết nối tới máy chủ. Vui lòng kiểm tra lại kết nối mạng hoặc thử lại sau!',
           ['🎓 Cổng đăng ký tín chỉ', '🛠️ Lịch bảo trì'],
           [{ label: '🛠️ Lịch Bảo Trì', action: 'openMaintenanceModal' }],
-          true
+          [],
+          null,
+          true,
+          false
         );
       });
   };
 
-  // Tự động khởi tạo sau khi DOM sẵn sàng
+  function defaultSuggestionsFallback() {
+    return currentUserRole === 'admin'
+      ? ['Xem hàng đợi FIFO chờ xử lý', 'Báo cáo tổng quan hệ thống hôm nay']
+      : ['🎓 Cổng đăng ký tín chỉ', '⚠️ Dịch vụ nào lỗi?'];
+  }
+
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', initAiChatWidget);
   } else {

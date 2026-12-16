@@ -1813,7 +1813,7 @@ $aiSettings = loadAiSettings();
   <!-- AI Chatbot Stylesheet -->
   <link rel="stylesheet" href="../assets/css/ai_chat.css?v=2.0" />
   <!-- Admin Dashboard Stylesheet -->
-  <link rel="stylesheet" href="../assets/css/admin.css?v=3.0" />
+  <link rel="stylesheet" href="../assets/css/admin.css?v=3.1" />
 </head>
 <body class="admin-dashboard">
 
@@ -1825,9 +1825,14 @@ $aiSettings = loadAiSettings();
     ══════════════════════════════════════════════════════════════ -->
     <aside class="admin-sidebar" id="adminSidebar" aria-label="Điều hướng Quản trị">
       <div class="admin-sidebar-brand">
-        <a href="index.php" class="text-decoration-none">
-          <div class="admin-brand-title">UTH <span>STATUS</span></div>
-          <div class="admin-brand-sub">Quản trị hệ thống CNTT</div>
+        <a href="index.php" class="admin-brand-link text-decoration-none">
+          <span class="admin-brand-logo-tile" aria-hidden="true">
+            <img src="../assets/img/uth-mark.png" alt="Logo UTH" />
+          </span>
+          <div>
+            <div class="admin-brand-title">UTH <span>STATUS</span></div>
+            <div class="admin-brand-sub">Quản trị hệ thống CNTT</div>
+          </div>
         </a>
         <button type="button" class="btn-admin-ghost btn-admin-icon d-lg-none" onclick="toggleAdminSidebar(true)" aria-label="Đóng menu">
           <i class="fa-solid fa-xmark"></i>

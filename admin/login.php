@@ -1246,16 +1246,24 @@ try {
 
     /* Brand Header */
     .brand-badge {
-      width: 36px;
-      height: 36px;
-      background-color: rgba(230, 244, 241, 0.92);
-      color: var(--auth-brand);
+      width: auto;
+      height: 44px;
+      padding: 8px 16px;
+      background-color: #ffffff;
+      border: 1px solid #d5e5e2;
       border-radius: 10px;
-      display: flex;
+      box-shadow: 0 2px 6px rgba(15, 110, 102, 0.08);
+      display: inline-flex;
       align-items: center;
       justify-content: center;
-      font-size: 1.15rem;
-      margin: 0 auto 0.35rem auto;
+      margin: 0 auto 0.45rem auto;
+    }
+
+    .brand-badge img {
+      height: 24px;
+      width: auto;
+      display: block;
+      object-fit: contain;
     }
 
     .auth-title {
@@ -1797,7 +1805,7 @@ $incStatusLabels = [
       <!-- Brand Header -->
       <div class="text-center auth-brand-header">
         <div class="brand-badge">
-          <i class="fa-solid fa-shield-halved"></i>
+          <img src="../assets/img/uth-mark.png" alt="Logo UTH" />
         </div>
         <h1 class="auth-title">UTH STATUS</h1>
         <p class="auth-subtitle mb-0">Hệ Thống Theo Dõi Trạng Thái & Lịch Dịch Vụ</p>

@@ -177,21 +177,27 @@ html, body {
   color: var(--uth-text-primary);
 }
 
-.uth-brand-pulse-orb {
-  width: 34px;
+.uth-brand-pulse-orb,
+.uth-brand-logo-tile {
+  width: auto;
+  min-width: 56px;
   height: 34px;
-  border-radius: 8px;
-  background: var(--uth-emerald);
-  display: flex;
+  padding: 5px 8px;
+  border-radius: 7px;
+  background: #FFFFFF;
+  border: 1px solid var(--uth-border-strong);
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: #FFFFFF;
   flex-shrink: 0;
 }
 
-.uth-brand-pulse-orb svg {
-  width: 18px;
-  height: 18px;
+.uth-brand-pulse-orb img,
+.uth-brand-logo-tile img {
+  height: 20px;
+  width: auto;
+  display: block;
+  object-fit: contain;
 }
 
 .uth-sidebar-brand-title {

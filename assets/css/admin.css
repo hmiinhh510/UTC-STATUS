@@ -71,12 +71,40 @@ body.admin-dashboard .utc-ai-launcher {
 
 .admin-sidebar-brand {
   height: var(--adm-topbar-h);
-  padding: 0 1rem;
+  padding: 0 0.85rem;
   border-bottom: 1px solid var(--adm-border);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
+}
+
+.admin-brand-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.admin-brand-logo-tile {
+  width: auto;
+  min-width: 54px;
+  height: 32px;
+  padding: 4px 7px;
+  border-radius: 7px;
+  background: #ffffff;
+  border: 1px solid var(--adm-border-strong);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.admin-brand-logo-tile img {
+  height: 19px;
+  width: auto;
+  display: block;
+  object-fit: contain;
 }
 
 .admin-brand-title {

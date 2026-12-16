@@ -133,7 +133,7 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
   <!-- AI Chatbot Stylesheet -->
   <link rel="stylesheet" href="assets/css/ai_chat.css?v=2.0" />
   <!-- Modern Dashboard Stylesheet -->
-  <link rel="stylesheet" href="assets/css/uth-modern.css?v=2.0" />
+  <link rel="stylesheet" href="assets/css/uth-modern.css?v=2.1" />
   <script>
     function applyUtcTheme(theme) {
       var isDark = (theme === 'dark');
@@ -230,11 +230,8 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
     <aside id="uthSidebar" class="uth-sidebar" aria-label="Điều hướng chính">
       <div class="uth-sidebar-header">
         <a href="index.php" class="uth-sidebar-brand">
-          <div class="uth-brand-pulse-orb" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"
-              stroke-linecap="round" stroke-linejoin="round">
-              <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
-            </svg>
+          <div class="uth-brand-pulse-orb uth-brand-logo-tile" aria-hidden="true">
+            <img src="assets/img/uth-mark.png" alt="Logo UTH" />
           </div>
           <div>
             <div class="uth-sidebar-brand-title">UTH <span>STATUS</span></div>

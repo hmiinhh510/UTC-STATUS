@@ -1,0 +1,61 @@
+name: PR Check
+
+on:
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pr-check:
+    name: PHP Lint & Automated Tests
+    runs-on: ubuntu-latest
+
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: status_page_db
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -u root -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      UTH_STATUS_DB_HOST: 127.0.0.1
+      UTH_STATUS_DB_PORT: 3306
+      UTH_STATUS_DB_NAME: status_page_db
+      UTH_STATUS_DB_USER: root
+      UTH_STATUS_DB_PASS: root
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: pdo_mysql, mysqli, mbstring, curl, json
+          coverage: none
+
+      - name: PHP Syntax Lint
+        run: |
+          set -e
+          find . -path './.git' -prune -o -name '*.php' -print0 | xargs -0 -n1 php -l
+
+      - name: Bootstrap Database & Seed Data
+        run: php docker/bootstrap_db.php
+
+      - name: Run Automated Test Suite
+        run: php run_tests.php

@@ -311,7 +311,7 @@ class FrontendConsistencyTest extends TestCase {
         $visibleForStudents = [
             'Trạng thái tức thời',
             'Lịch bảo trì',
-            'Thông báo &amp; Đăng ký',
+            'Đăng ký tự động nhận thông báo',
             'Báo cáo sự cố',
         ];
         foreach ($visibleForStudents as $token) {

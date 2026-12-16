@@ -1,0 +1,255 @@
+<?php
+declare(strict_types=1);
+
+namespace Tests\Feature;
+
+use PDO;
+use Tests\TestCase;
+
+class QaFixesTest extends TestCase
+{
+    protected bool $useTransaction = false;
+
+    public function testReconcileServiceStatusForceObservedOverridesOpenIncident(): void
+    {
+        require_once __DIR__ . '/../../config/service_status.php';
+
+        $this->pdo->beginTransaction();
+        try {
+            // Tìm 1 dịch vụ đang có sự cố chưa resolved hoặc tạo sự cố tạm trong transaction
+            $svcId = (int) $this->pdo->query('SELECT id FROM services ORDER BY id ASC LIMIT 1')->fetchColumn();
+            $this->assertTrue($svcId > 0);
+
+            $incStmt = $this->pdo->prepare(
+                'INSERT INTO incidents (title, severity, status, started_at, created_by, created_at, updated_at)
+                 VALUES ("QA Temp Incident", "critical", "investigating", NOW(), 1, NOW(), NOW())'
+            );
+            $incStmt->execute();
+            $incId = (int) $this->pdo->lastInsertId();
+
+            $linkStmt = $this->pdo->prepare('INSERT INTO incident_services (incident_id, service_id) VALUES (:iid, :sid)');
+            $linkStmt->execute([':iid' => $incId, ':sid' => $svcId]);
+
+            // Nếu forceObserved = false -> bị kẹt về major_outage
+            reconcileServiceStatus($this->pdo, $svcId, 1, 'QA forced off', 'operational', false);
+            $stAfterAuto = $this->pdo->query("SELECT status FROM services WHERE id = {$svcId}")->fetchColumn();
+            $this->assertSame('major_outage', $stAfterAuto);
+
+            // Nếu forceObserved = true (Admin chủ động đổi trên Dashboard) -> đổi được ngay lập tức
+            $res = reconcileServiceStatus($this->pdo, $svcId, 1, 'Admin manual status update', 'operational', true);
+            $this->assertTrue(is_array($res));
+            $this->assertSame('operational', $res['new_status'] ?? null);
+
+            $stAfterForced = $this->pdo->query("SELECT status FROM services WHERE id = {$svcId}")->fetchColumn();
+            $this->assertSame('operational', $stAfterForced);
+        } finally {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+        }
+    }
+
+    public function testIncidentReportSupportsScreenshotAndNonWifiDefaultLocation(): void
+    {
+        require_once __DIR__ . '/../../config/incident_media.php';
+        ensureIncidentReportScreenshotColumn($this->pdo);
+
+        $lmsSvcId = (int) $this->pdo->query("SELECT id FROM services WHERE name NOT LIKE '%Wi-Fi%' AND name NOT LIKE '%Wifi%' LIMIT 1")->fetchColumn();
+        $this->assertTrue($lmsSvcId > 0);
+
+        // 1x1 PNG base64 hợp lệ
+        $tinyPngDataUri = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=';
+
+        $studentSession = [
+            'admin_id'   => 8,
+            'admin_name' => 'Sinh Viên QA',
+            'admin_role' => 'student',
+        ];
+
+        $reportId = 0;
+        try {
+            $res = $this->callEndpoint('api/report_incident.php', [], [
+                'reporter_name'   => 'Sinh Viên QA',
+                'student_code'    => 'SVQA2026',
+                'reporter_email'  => 'qa.student@ut.edu.vn',
+                'location'        => '',
+                'title'           => 'QA Test Screenshot & Non-WiFi Location',
+                'description'     => 'Mô tả lỗi kèm ảnh chụp màn hình.',
+                'service_id'      => $lmsSvcId,
+                'severity'        => 'medium',
+                'screenshot_data' => $tinyPngDataUri,
+            ], $studentSession, 'POST');
+
+            $this->assertTrue($res['is_json']);
+            $this->assertSame(201, $res['http_code']);
+            $reportId = (int) ($res['json']['report_id'] ?? 0);
+            $this->assertTrue($reportId > 0);
+
+            $rowStmt = $this->pdo->prepare('SELECT location, screenshot_data FROM incident_reports WHERE id = :id');
+            $rowStmt->execute([':id' => $reportId]);
+            $row = $rowStmt->fetch(PDO::FETCH_ASSOC);
+
+            $this->assertSame('Hệ thống trực tuyến', $row['location'] ?? '');
+            $this->assertStringContainsString('data:image/png;base64,', (string) ($row['screenshot_data'] ?? ''));
+
+            // Admin GET queue cũng nhận được screenshot_data và has_screenshot=true
+            $adminSession = [
+                'admin_id'   => 1,
+                'admin_name' => 'Admin User',
+                'admin_role' => 'admin',
+            ];
+            $queueRes = $this->callEndpoint('api/incident_queue.php', [], [], $adminSession, 'GET');
+            $this->assertTrue($queueRes['is_json']);
+            $found = array_values(array_filter($queueRes['json']['incidents'] ?? [], fn($it) => (int) ($it['id'] ?? 0) === $reportId));
+            $this->assertSame(1, count($found));
+            $this->assertTrue((bool) ($found[0]['has_screenshot'] ?? false));
+            $this->assertStringContainsString('data:image/png;base64,', (string) ($found[0]['screenshot_data'] ?? ''));
+
+            // Admin POST đánh dấu resolved -> trả email_sent = true (log transport trong test env)
+            $resolveRes = $this->callEndpoint('api/incident_queue.php', [], [
+                'report_id'  => $reportId,
+                'status'     => 'resolved',
+                'admin_note' => 'Đã khắc phục xong qua QA test.',
+            ], $adminSession, 'POST');
+            $this->assertTrue($resolveRes['is_json']);
+            $this->assertTrue((bool) ($resolveRes['json']['success'] ?? false));
+            $this->assertTrue((bool) ($resolveRes['json']['email_sent'] ?? false));
+        } finally {
+            if ($reportId > 0) {
+                $this->pdo->prepare('DELETE FROM incident_reports WHERE id = :id')->execute([':id' => $reportId]);
+                $this->pdo->prepare('DELETE FROM activity_logs WHERE target_type = "incident_report" AND target_id = :id')->execute([':id' => $reportId]);
+            }
+        }
+    }
+
+    public function testResolvedAndPasswordIssuedEmailsAndHttpsBaseUrlDetection(): void
+    {
+        require_once __DIR__ . '/../../config/smtp_mailer.php';
+
+        $origProto = $_SERVER['HTTP_X_FORWARDED_PROTO'] ?? null;
+        $origHost  = $_SERVER['HTTP_HOST'] ?? null;
+        $origPort  = $_SERVER['SERVER_PORT'] ?? null;
+        $origName  = $_SERVER['SCRIPT_NAME'] ?? null;
+        $origUrl   = getenv('UTH_STATUS_BASE_URL');
+
+        putenv('UTH_STATUS_BASE_URL=');
+        putenv('UTH_MAIL_DISABLE_SMTP=1');
+        putenv('UTH_MAIL_WEBHOOK_URL=');
+
+        $_SERVER['HTTP_X_FORWARDED_PROTO'] = 'https';
+        $_SERVER['HTTP_HOST']              = 'uth.up.railway.app';
+        $_SERVER['SERVER_PORT']            = '8080';
+        $_SERVER['SCRIPT_NAME']            = '/api/subscribe.php';
+
+        try {
+            $detected = detectAppBaseUrl();
+            $this->assertSame('https://uth.up.railway.app', $detected);
+
+            $resFifo = sendFifoResolvedEmail(
+                'qa.sv@ut.edu.vn',
+                'Nguyễn Văn QA',
+                999,
+                'Lỗi đăng nhập LMS',
+                'LMS (Moodle)',
+                'Đã reset phiên máy chủ.'
+            );
+            $this->assertTrue($resFifo['ok']);
+
+            $resPass = sendAdminPasswordIssuedEmail(
+                'qa.sv@ut.edu.vn',
+                'Nguyễn Văn QA',
+                'qa_sv_user',
+                'NewPass#2026'
+            );
+            $this->assertTrue($resPass['ok']);
+        } finally {
+            if ($origProto === null) {
+                unset($_SERVER['HTTP_X_FORWARDED_PROTO']);
+            } else {
+                $_SERVER['HTTP_X_FORWARDED_PROTO'] = $origProto;
+            }
+            if ($origHost === null) {
+                unset($_SERVER['HTTP_HOST']);
+            } else {
+                $_SERVER['HTTP_HOST'] = $origHost;
+            }
+            if ($origPort === null) {
+                unset($_SERVER['SERVER_PORT']);
+            } else {
+                $_SERVER['SERVER_PORT'] = $origPort;
+            }
+            if ($origName === null) {
+                unset($_SERVER['SCRIPT_NAME']);
+            } else {
+                $_SERVER['SCRIPT_NAME'] = $origName;
+            }
+            putenv($origUrl === false ? 'UTH_STATUS_BASE_URL' : "UTH_STATUS_BASE_URL={$origUrl}");
+        }
+    }
+
+    public function testPurgeExpiredStudentAccountsDeletesOnlyExpiredStudents(): void
+    {
+        require_once __DIR__ . '/../../config/account_expiry.php';
+        ensureUsersExpiryColumn($this->pdo);
+
+        $suffix = (string) time() . '_' . random_int(100, 999);
+        $expiredUser = 'qa_expired_' . $suffix;
+        $activeUser  = 'qa_active_' . $suffix;
+        $hash = password_hash('TestPass@123', PASSWORD_DEFAULT);
+
+        $this->pdo->beginTransaction();
+        try {
+            $ins = $this->pdo->prepare(
+                'INSERT INTO users (username, full_name, email, password, role, status, expires_at, created_at)
+                 VALUES (:u, :fn, :e, :p, "student", "active", :exp, NOW())'
+            );
+            $ins->execute([
+                ':u'   => $expiredUser,
+                ':fn'  => 'Expired Student',
+                ':e'   => $expiredUser . '@ut.edu.vn',
+                ':p'   => $hash,
+                ':exp' => '2020-01-01 00:00:00',
+            ]);
+            $ins->execute([
+                ':u'   => $activeUser,
+                ':fn'  => 'Active Student',
+                ':e'   => $activeUser . '@ut.edu.vn',
+                ':p'   => $hash,
+                ':exp' => date('Y-m-d H:i:s', strtotime('+6 years')),
+            ]);
+
+            $res = purgeExpiredStudentAccounts($this->pdo);
+            $this->assertTrue(($res['deleted_count'] ?? 0) >= 1);
+            $this->assertTrue(in_array($expiredUser, $res['usernames'] ?? [], true));
+
+            $chkExpired = $this->pdo->prepare('SELECT COUNT(*) FROM users WHERE username = :u');
+            $chkExpired->execute([':u' => $expiredUser]);
+            $this->assertSame(0, (int) $chkExpired->fetchColumn());
+
+            $chkActive = $this->pdo->prepare('SELECT COUNT(*) FROM users WHERE username = :u');
+            $chkActive->execute([':u' => $activeUser]);
+            $this->assertSame(1, (int) $chkActive->fetchColumn());
+        } finally {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+        }
+    }
+
+    public function testAdminDashboardHidesLinksAndShowsMasterLockAndStudentExpiryUi(): void
+    {
+        $adminRes = $this->callEndpoint('admin/index.php', [], [], [
+            'admin_id'   => 1,
+            'admin_name' => 'Admin User',
+            'admin_role' => 'admin',
+        ], 'GET');
+
+        $html = $adminRes['stdout'];
+        $this->assertSame(200, $adminRes['http_code']);
+        $this->assertFalse(str_contains($html, 'Địa chỉ Web &amp; Admin'), 'Sidebar Admin không còn link Địa chỉ Web & Admin');
+        $this->assertStringContainsString('btnTopbarMasterLock', $html);
+        $this->assertStringContainsString('Hạn sử dụng', $html);
+        $this->assertStringContainsString('modalViewFifoDetail', $html);
+        $this->assertStringContainsString('Xuất Excel', $html);
+    }
+}

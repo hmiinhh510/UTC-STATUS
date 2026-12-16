@@ -378,7 +378,7 @@ $linksData = [
           <i class="fa-solid fa-key me-2 text-warning"></i>Tài Khoản Đăng Nhập Quản Trị Hệ Thống
         </div>
         <div class="small text-muted">
-          Quản trị viên (Admin): <code class="text-danger fw-600">admin</code> / <code
+          Quản trị viên (Admin): <code class="text-danger fw-600">mihhien50@gmail.com</code> (<code class="text-danger fw-600">admin</code>) / <code
             class="text-danger fw-600">Admin@123</code>
         </div>
       </div>

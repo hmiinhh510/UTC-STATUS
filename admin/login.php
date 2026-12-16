@@ -1902,8 +1902,8 @@ $incStatusLabels = [
               <button type="button" class="testing-pill" onclick="autofillLogin('sinhvien', 'SinhVien@123')">Điền Sinh viên</button>
             </div>
             <div class="d-flex justify-content-between align-items-center">
-              <div>&bull; <strong>Admin:</strong> <code>admin</code> / <code>Admin@123</code></div>
-              <button type="button" class="testing-pill" onclick="autofillLogin('admin', 'Admin@123')">Điền Admin</button>
+              <div>&bull; <strong>Admin:</strong> <code>mihhien50@gmail.com</code> (<code>admin</code>) / <code>Admin@123</code></div>
+              <button type="button" class="testing-pill" onclick="autofillLogin('mihhien50@gmail.com', 'Admin@123')">Điền Admin</button>
             </div>
           </div>
         </div>

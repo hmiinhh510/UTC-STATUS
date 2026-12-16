@@ -15,6 +15,8 @@ if (PHP_SAPI !== 'cli') {
 
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../config/maintenance_lock.php';
+require_once __DIR__ . '/../config/account_expiry.php';
+require_once __DIR__ . '/../config/incident_media.php';
 
 /**
  * Kết nối MySQL qua mysqli để chạy nhiều câu lệnh DDL/DML từ tệp .sql.
@@ -110,6 +112,8 @@ if (!$hasAuthOtps) {
 }
 
 ensureSiteSettingsTable($pdo);
+ensureUsersExpiryColumn($pdo);
+ensureIncidentReportScreenshotColumn($pdo);
 
 $serviceCount = (int) $pdo->query('SELECT COUNT(*) FROM services')->fetchColumn();
 $uptimeCount  = (int) $pdo->query('SELECT COUNT(*) FROM service_daily_uptime')->fetchColumn();

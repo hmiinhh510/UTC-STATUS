@@ -6,27 +6,14 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/smtp_mailer.php';
+
 /**
  * Resolve the base site URL for links included in alerts.
  */
 function resolveNotificationSiteUrl(?string $siteUrl = null): string
 {
-    if ($siteUrl !== null && trim($siteUrl) !== '') {
-        return rtrim(trim($siteUrl), '/');
-    }
-
-    if (PHP_SAPI === 'cli') {
-        return 'http://localhost/UTC-STATUS';
-    }
-
-    $protocol = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
-    $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
-    $scriptDir = dirname($_SERVER['SCRIPT_NAME'] ?? '/');
-    $cleanDir = preg_replace('#/(admin|api|cron)$#i', '', $scriptDir);
-    $cleanDir = trim((string) $cleanDir, "/\\.");
-    $pathPrefix = $cleanDir !== '' ? "/{$cleanDir}" : '';
-
-    return rtrim("{$protocol}://{$host}{$pathPrefix}", '/');
+    return detectAppBaseUrl($siteUrl);
 }
 
 /**
@@ -149,7 +136,6 @@ function sendStatusAlertEmail(
         $detailRowsHtml .= "<tr><td style=\"padding:6px 10px 6px 0;color:#64748b;font-size:13px;white-space:nowrap;vertical-align:top;\"><strong>{$safeLabel}:</strong></td><td style=\"padding:6px 0;color:#0f172a;font-size:13px;\">{$safeValue}</td></tr>";
     }
 
-    $encodedSubject = '=?UTF-8?B?' . base64_encode($subject) . '?=';
     $htmlBody = <<<HTML
 <!DOCTYPE html>
 <html lang="vi">
@@ -195,7 +181,7 @@ function sendStatusAlertEmail(
           </tr>
           <tr>
             <td style="background-color:#f8fafc; padding:16px 28px; text-align:center; border-top:1px solid #e2e8f0; font-size:12px; color:#64748b;">
-              Trường Đại học Giao thông Vận tải &ndash; UTH STATUS<br />
+              Trường Đại học Giao thông Vận tải TP. Hồ Chí Minh &ndash; UTH STATUS<br />
               <a href="{$unsubscribeUrl}" target="_blank" style="color:#dc2626; text-decoration:underline;">Hủy nhận cảnh báo</a>
             </td>
           </tr>
@@ -207,16 +193,11 @@ function sendStatusAlertEmail(
 </html>
 HTML;
 
-    $headers = [
-        'MIME-Version: 1.0',
-        'Content-type: text/html; charset=UTF-8',
-        'From: UTH STATUS <noreply@uth.edu.vn>',
-        'Reply-To: hotro@utc.edu.vn',
-        'X-Mailer: PHP/' . phpversion(),
-    ];
-
-    $mailSent = $dryRun ? false : @mail($recipientEmail, $encodedSubject, $htmlBody, implode("\r\n", $headers));
-    $statusTag = $dryRun ? 'DRY_RUN' : ($mailSent ? 'SENT_VIA_MAIL' : 'LOGGED_LOCAL_SIMULATION');
+    $sendRes = sendAppEmail($recipientEmail, 'Người đăng ký UTH STATUS', $subject, $htmlBody, '', [
+        'dry_run' => $dryRun,
+    ]);
+    $mailSent  = !$dryRun && !empty($sendRes['ok']) && in_array($sendRes['transport'], ['http_relay', 'smtp'], true);
+    $statusTag = $dryRun ? 'DRY_RUN' : ($mailSent ? strtoupper((string) $sendRes['transport']) : 'LOGGED_LOCAL_SIMULATION');
 
     $logged = appendNotificationLog(
         'mail_notifications.log',
@@ -231,11 +212,13 @@ HTML;
     );
 
     return [
-        'success' => true,
-        'channel' => 'email',
+        'success'   => !empty($sendRes['ok']),
+        'channel'   => 'email',
         'mail_sent' => $mailSent,
-        'logged' => $logged,
-        'message' => "Đã xử lý gửi email cảnh báo tới {$recipientEmail}.",
+        'logged'    => $logged,
+        'message'   => !empty($sendRes['ok'])
+            ? "Đã xử lý gửi email cảnh báo tới {$recipientEmail}."
+            : ('Lỗi gửi email cảnh báo: ' . ($sendRes['error'] ?? 'Không rõ nguyên nhân.')),
     ];
 }
 

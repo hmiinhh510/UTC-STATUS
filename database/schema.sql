@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS `users` (
     `password`   VARCHAR(255) NOT NULL COMMENT 'Bcrypt hash từ password_hash()',
     `role`       ENUM('admin','student') NOT NULL DEFAULT 'student',
     `status`     ENUM('active','locked') NOT NULL DEFAULT 'active' COMMENT 'Trạng thái hoạt động tài khoản',
+    `expires_at` DATETIME DEFAULT NULL COMMENT 'Hạn sử dụng tài khoản SV (6 năm)',
     `reset_token` VARCHAR(100) DEFAULT NULL COMMENT 'Mã xác nhận khôi phục mật khẩu (OTP / Token)',
     `reset_expires_at` DATETIME DEFAULT NULL COMMENT 'Thời hạn của mã xác thực khôi phục',
     `remember_token` VARCHAR(255) DEFAULT NULL COMMENT 'Token phiên ghi nhớ đăng nhập',
@@ -29,7 +30,8 @@ CREATE TABLE IF NOT EXISTS `users` (
     `updated_at` DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (`id`),
     UNIQUE KEY `uq_users_username` (`username`),
-    UNIQUE KEY `uq_users_email`    (`email`)
+    UNIQUE KEY `uq_users_email`    (`email`),
+    KEY `idx_users_expires_at`     (`expires_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ------------------------------------------------------------
@@ -256,6 +258,7 @@ CREATE TABLE IF NOT EXISTS `incident_reports` (
     `reporter_email` VARCHAR(150) NOT NULL,
     `title`          VARCHAR(255) NOT NULL,
     `description`    TEXT NOT NULL,
+    `screenshot_data` MEDIUMTEXT DEFAULT NULL COMMENT 'Ảnh chụp màn hình lỗi (Data URI)',
     `admin_note`     TEXT DEFAULT NULL,
     `severity`       ENUM('low', 'medium', 'high', 'critical') NOT NULL DEFAULT 'medium',
     `status`         ENUM('pending', 'in_progress', 'resolved', 'rejected', 'triaged', 'confirmed') NOT NULL DEFAULT 'pending',

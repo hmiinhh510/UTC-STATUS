@@ -6,13 +6,15 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/smtp_mailer.php';
+
 /**
  * Gửi email thông báo kích hoạt thành công cho người đăng ký nhận cảnh báo
  *
  * @param string $recipientEmail Địa chỉ email người nhận
  * @param string $token Token hủy đăng ký hoặc xác minh
  * @param string|null $siteUrl URL gốc của hệ thống (nếu null sẽ tự phát hiện)
- * @return array Kết quả gửi email ['success' => bool, 'message' => string]
+ * @return array Kết quả gửi email ['success' => bool, 'mailSent' => bool, 'transport' => string, 'message' => string]
  */
 function sendSubscriberActivationEmail(string $recipientEmail, string $token, ?string $siteUrl = null): array
 {
@@ -20,23 +22,10 @@ function sendSubscriberActivationEmail(string $recipientEmail, string $token, ?s
         return ['success' => false, 'message' => 'Địa chỉ email người nhận không hợp lệ.'];
     }
 
-    // Xác định URL gốc
-    if ($siteUrl === null || $siteUrl === '') {
-        $protocol = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
-        $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
-        $scriptDir = dirname($_SERVER['SCRIPT_NAME'] ?? '/');
-        // Nếu đang ở trong thư mục /admin hoặc /api, lấy thư mục cha
-        $cleanDir = preg_replace('#/(admin|api)$#i', '', $scriptDir);
-        $cleanDir = trim((string)$cleanDir, "/\\.");
-        $pathPrefix = $cleanDir !== '' ? "/{$cleanDir}" : '';
-        $siteUrl = "{$protocol}://{$host}{$pathPrefix}";
-    }
-    $siteUrl = rtrim($siteUrl, '/');
-
-    $statusPageUrl = "{$siteUrl}/index.php";
+    $siteUrl        = detectAppBaseUrl($siteUrl);
+    $statusPageUrl  = "{$siteUrl}/index.php";
     $unsubscribeUrl = "{$siteUrl}/unsubscribe.php?token=" . urlencode($token);
-
-    $subject = "=?UTF-8?B?" . base64_encode("[UTH STATUS] Kích hoạt thành công nhận thông báo trạng thái dịch vụ UTH") . "?=";
+    $subject        = '[UTH STATUS] Kích hoạt thành công nhận thông báo trạng thái dịch vụ UTH';
 
     $htmlBody = <<<HTML
 <!DOCTYPE html>
@@ -112,7 +101,7 @@ function sendSubscriberActivationEmail(string $recipientEmail, string $token, ?s
           <tr>
             <td style="background-color:#f8fafc; padding:20px 30px; text-align:center; border-top:1px solid #e2e8f0; font-size:12px; color:#64748b;">
               <p style="margin:0 0 8px 0; font-weight:600; color:#475569;">
-                Trường Đại học Giao thông Vận tải &ndash; Số 3 Cầu Giấy, Láng Thượng, Đống Đa, Hà Nội
+                Trường Đại học Giao thông Vận tải TP. Hồ Chí Minh (UTH) &ndash; Trung tâm Ứng dụng CNTT
               </p>
               <p style="margin:0;">
                 Email này được gửi tự động từ hệ thống UTH STATUS. Bạn nhận được thư này vì địa chỉ của bạn đã được đăng ký nhận thông báo.
@@ -130,16 +119,8 @@ function sendSubscriberActivationEmail(string $recipientEmail, string $token, ?s
 </html>
 HTML;
 
-    $headers = [
-        'MIME-Version: 1.0',
-        'Content-type: text/html; charset=UTF-8',
-        'From: UTH STATUS <noreply@uth.edu.vn>',
-        'Reply-To: hotro@utc.edu.vn',
-        'X-Mailer: PHP/' . phpversion()
-    ];
-
-    // Gửi email qua mail() của PHP
-    $mailSent = @mail($recipientEmail, $subject, $htmlBody, implode("\r\n", $headers));
+    $sendRes = sendAppEmail($recipientEmail, 'Thành viên UTH', $subject, $htmlBody);
+    $mailSent = !empty($sendRes['ok']) && in_array($sendRes['transport'], ['http_relay', 'smtp'], true);
 
     // Luôn ghi log chi tiết nội dung email đã phát đi vào storage/mail_notifications.log
     $logDir = dirname(__DIR__) . '/storage';
@@ -148,17 +129,21 @@ HTML;
     }
     $logFile = $logDir . '/mail_notifications.log';
     $logEntry = sprintf(
-        "[%s] [ACTIVATION_EMAIL] To: %s | Result: %s | Unsubscribe: %s\n",
+        "[%s] [ACTIVATION_EMAIL] [%s] To: %s | Ok: %s | Unsubscribe: %s\n",
         date('Y-m-d H:i:s'),
+        strtoupper((string) ($sendRes['transport'] ?? 'log')),
         $recipientEmail,
-        $mailSent ? 'SENT_VIA_MAIL' : 'LOGGED_LOCAL_SIMULATION',
+        !empty($sendRes['ok']) ? 'YES' : 'NO',
         $unsubscribeUrl
     );
     @file_put_contents($logFile, $logEntry, FILE_APPEND);
 
     return [
-        'success'  => true,
-        'mailSent' => $mailSent,
-        'message'  => "Đã gửi thông báo kích hoạt thành công tới địa chỉ {$recipientEmail}!"
+        'success'   => (bool) ($sendRes['ok'] ?? false),
+        'mailSent'  => $mailSent,
+        'transport' => (string) ($sendRes['transport'] ?? 'log'),
+        'message'   => !empty($sendRes['ok'])
+            ? "Đã gửi thông báo kích hoạt thành công tới địa chỉ {$recipientEmail}!"
+            : ('Không thể gửi email kích hoạt: ' . ($sendRes['error'] ?? 'Lỗi cấu hình gửi thư.')),
     ];
 }

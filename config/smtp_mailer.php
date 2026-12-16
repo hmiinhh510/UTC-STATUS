@@ -476,6 +476,93 @@ HTML;
         ];
     }
 
+    $logEntry = sprintf(
+        "[%s] TO=%s | PURPOSE=%s | SUBJECT=%s | OTP=%s\n",
+        date('Y-m-d H:i:s'),
+        $toEmail,
+        $purpose,
+        $subject,
+        $otpCode
+    );
+    $sendRes = sendAppEmail($toEmail, $displayName, $subject, $htmlBody, $textBody, [
+        'dry_run'     => !empty($options['dry_run']),
+        'smtp_config' => $options['smtp_config'] ?? null,
+        'log_path'    => $options['log_path'] ?? (__DIR__ . '/../storage/otp_mail.log'),
+        'log_line'    => $logEntry,
+    ]);
+
+    return [
+        'ok'        => $sendRes['ok'],
+        'transport' => $sendRes['transport'],
+        'subject'   => $subject,
+        'html'      => $htmlBody,
+        'text'      => $textBody,
+        'error'     => $sendRes['error'],
+    ];
+}
+
+/**
+ * Xác định Base URL công khai của ứng dụng (hỗ trợ reverse proxy Railway HTTPS).
+ */
+function detectAppBaseUrl(?string $override = null): string
+{
+    if ($override !== null && trim($override) !== '') {
+        return rtrim(trim($override), '/');
+    }
+
+    $configured = rtrim((string) (getenv('UTH_STATUS_BASE_URL') ?: getenv('UTC_STATUS_BASE_URL') ?: ''), '/');
+    if ($configured !== '') {
+        return $configured;
+    }
+
+    if (PHP_SAPI === 'cli' && empty($_SERVER['HTTP_HOST'])) {
+        return 'http://localhost/UTC-STATUS';
+    }
+
+    $forwardedProto = strtolower(trim((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')));
+    $isHttps = $forwardedProto === 'https'
+        || (!empty($_SERVER['HTTPS']) && strtolower((string) $_SERVER['HTTPS']) !== 'off')
+        || (int) ($_SERVER['SERVER_PORT'] ?? 80) === 443;
+    $protocol = $isHttps ? 'https' : 'http';
+    $host = trim((string) ($_SERVER['HTTP_HOST'] ?? $_SERVER['SERVER_NAME'] ?? 'localhost'));
+    $scriptName = (string) ($_SERVER['SCRIPT_NAME'] ?? '/');
+    $scriptDir = dirname($scriptName);
+    $cleanDir = preg_replace('#/(admin|api|cron)$#i', '', str_replace('\\', '/', $scriptDir));
+    $cleanDir = trim((string) $cleanDir, '/.');
+    $pathPrefix = $cleanDir !== '' ? "/{$cleanDir}" : '';
+
+    return rtrim("{$protocol}://{$host}{$pathPrefix}", '/');
+}
+
+/**
+ * Gửi email chung của hệ thống UTH STATUS qua HTTPS Relay -> Gmail SMTP -> Log cục bộ.
+ *
+ * @param array<string, mixed> $options Hỗ trợ: 'dry_run', 'smtp_config', 'log_path', 'log_line'
+ * @return array{ok:bool, transport:string, error:?string}
+ */
+function sendAppEmail(
+    string $toEmail,
+    string $toName,
+    string $subject,
+    string $htmlBody,
+    string $textBody = '',
+    array $options = []
+): array {
+    $toEmail = trim($toEmail);
+    if (!filter_var($toEmail, FILTER_VALIDATE_EMAIL)) {
+        return ['ok' => false, 'transport' => 'invalid', 'error' => 'Địa chỉ email người nhận không hợp lệ.'];
+    }
+
+    $displayName = trim($toName) !== '' ? trim($toName) : 'Thành viên UTH';
+    if ($textBody === '') {
+        $plain = str_replace(['<br>', '<br/>', '<br />', '</p>', '</tr>', '</li>', '</h1>', '</h2>', '</h3>'], "\n", $htmlBody);
+        $textBody = trim(html_entity_decode(strip_tags($plain), ENT_QUOTES, 'UTF-8'));
+    }
+
+    if (!empty($options['dry_run'])) {
+        return ['ok' => true, 'transport' => 'dry_run', 'error' => null];
+    }
+
     $disableSmtp = (getenv('UTH_MAIL_DISABLE_SMTP') === '1');
     $webhookUrl  = trim((string) (getenv('UTH_MAIL_WEBHOOK_URL') ?: ''));
     if (!$disableSmtp && $webhookUrl !== '') {
@@ -491,49 +578,146 @@ HTML;
         return [
             'ok'        => $relayResult['ok'],
             'transport' => 'http_relay',
-            'subject'   => $subject,
-            'html'      => $htmlBody,
-            'text'      => $textBody,
             'error'     => $relayResult['error'],
         ];
     }
 
-    $smtpConfig  = loadSmtpMailConfig(is_array($options['smtp_config'] ?? null) ? $options['smtp_config'] : null);
+    $smtpConfig = loadSmtpMailConfig(is_array($options['smtp_config'] ?? null) ? $options['smtp_config'] : null);
     if (!$disableSmtp && isSmtpConfigured($smtpConfig)) {
         $smtpResult = sendEmailViaSmtp($toEmail, $displayName, $subject, $htmlBody, $textBody, $smtpConfig);
         return [
             'ok'        => $smtpResult['ok'],
             'transport' => 'smtp',
-            'subject'   => $subject,
-            'html'      => $htmlBody,
-            'text'      => $textBody,
             'error'     => $smtpResult['error'],
         ];
     }
 
-    // Fallback phát triển cục bộ khi chưa điền Gmail App Password
-    $logPath = (string) ($options['log_path'] ?? (__DIR__ . '/../storage/otp_mail.log'));
+    $logPath = (string) ($options['log_path'] ?? (__DIR__ . '/../storage/mail_notifications.log'));
     $logDir  = dirname($logPath);
     if (!is_dir($logDir)) {
         @mkdir($logDir, 0775, true);
     }
 
-    $logEntry = sprintf(
-        "[%s] TO=%s | PURPOSE=%s | SUBJECT=%s | OTP=%s\n",
-        date('Y-m-d H:i:s'),
-        $toEmail,
-        $purpose,
-        $subject,
-        $otpCode
-    );
-    $written = @file_put_contents($logPath, $logEntry, FILE_APPEND | LOCK_EX);
+    $logLine = isset($options['log_line']) && is_string($options['log_line'])
+        ? rtrim($options['log_line'], "\r\n") . "\n"
+        : sprintf("[%s] TO=%s | SUBJECT=%s\n", date('Y-m-d H:i:s'), $toEmail, $subject);
 
+    $written = @file_put_contents($logPath, $logLine, FILE_APPEND | LOCK_EX);
     return [
         'ok'        => $written !== false,
         'transport' => 'log',
-        'subject'   => $subject,
-        'html'      => $htmlBody,
-        'text'      => $textBody,
-        'error'     => $written === false ? 'Không thể ghi file log OTP cục bộ.' : null,
+        'error'     => $written === false ? 'Không thể ghi file log email cục bộ.' : null,
     ];
+}
+
+/**
+ * Gửi email thông báo cho sinh viên khi báo cáo sự cố FIFO đã được xử lý xong.
+ *
+ * @return array{ok:bool, transport:string, error:?string}
+ */
+function sendFifoResolvedEmail(
+    string $toEmail,
+    string $toName,
+    int $reportId,
+    string $reportTitle,
+    string $serviceName,
+    string $adminNote = '',
+    ?string $siteUrl = null
+): array {
+    $baseUrl       = detectAppBaseUrl($siteUrl);
+    $portalUrl     = htmlspecialchars("{$baseUrl}/index.php", ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    $safeName      = htmlspecialchars($toName !== '' ? $toName : 'Sinh viên UTH', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    $safeTitle     = htmlspecialchars($reportTitle, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    $safeService   = htmlspecialchars($serviceName !== '' ? $serviceName : 'Hệ thống chung', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    $safeNote      = $adminNote !== ''
+        ? nl2br(htmlspecialchars($adminNote, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'))
+        : 'Đội ngũ kỹ thuật CNTT đã kiểm tra và khắc phục xong sự cố bạn phản ánh.';
+    $subject       = "[UTH STATUS] Sự cố #{$reportId} bạn báo cáo đã được hoàn thành";
+
+    $htmlBody = <<<HTML
+<!DOCTYPE html>
+<html lang="vi">
+<head><meta charset="UTF-8" /></head>
+<body style="margin:0;padding:24px;background:#f4f7f9;font-family:Arial,Helvetica,sans-serif;color:#111827;">
+  <div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e5e7eb;border-radius:12px;overflow:hidden;">
+    <div style="background:#0f766e;color:#ffffff;padding:18px 24px;">
+      <div style="font-size:18px;font-weight:700;">UTH STATUS</div>
+      <div style="font-size:13px;opacity:0.9;">Thông Báo Hoàn Thành Xử Lý Sự Cố — ĐH GTVT TP.HCM</div>
+    </div>
+    <div style="padding:24px;">
+      <div style="display:inline-block;background:#dcfce7;color:#15803d;font-size:12px;font-weight:700;padding:4px 12px;border-radius:999px;margin-bottom:14px;">
+        ĐÃ HOÀN THÀNH
+      </div>
+      <p style="margin:0 0 12px 0;font-size:14px;">Xin chào <strong>{$safeName}</strong>,</p>
+      <p style="margin:0 0 14px 0;font-size:14px;line-height:1.5;">
+        Báo cáo sự cố <strong>#{$reportId}: {$safeTitle}</strong> (Dịch vụ: <strong>{$safeService}</strong>) của bạn đã được xử lý <strong>hoàn thành</strong>.
+      </p>
+      <div style="background:#f8fafc;border-left:4px solid #0f766e;border-radius:8px;padding:12px 16px;margin:16px 0;font-size:13px;color:#334155;">
+        <strong>Phản hồi từ Quản trị viên / IT:</strong><br />
+        {$safeNote}
+      </div>
+      <div style="margin-top:20px;">
+        <a href="{$portalUrl}" target="_blank" style="display:inline-block;background:#0f766e;color:#ffffff;text-decoration:none;font-weight:700;font-size:13px;padding:10px 20px;border-radius:8px;">
+          Truy cập cổng UTH STATUS
+        </a>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
+HTML;
+
+    return sendAppEmail($toEmail, $toName, $subject, $htmlBody);
+}
+
+/**
+ * Gửi email thông báo mật khẩu mới cho sinh viên khi Quản trị viên cấp lại mật khẩu.
+ *
+ * @return array{ok:bool, transport:string, error:?string}
+ */
+function sendAdminPasswordIssuedEmail(
+    string $toEmail,
+    string $toName,
+    string $username,
+    string $newPassword,
+    ?string $siteUrl = null
+): array {
+    $baseUrl      = detectAppBaseUrl($siteUrl);
+    $loginUrl     = htmlspecialchars("{$baseUrl}/admin/login.php", ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    $safeName     = htmlspecialchars($toName !== '' ? $toName : $username, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    $safeUsername = htmlspecialchars($username, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    $safePass     = htmlspecialchars($newPassword, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    $subject      = '[UTH STATUS] Quản trị viên đã cấp mật khẩu đăng nhập mới';
+
+    $htmlBody = <<<HTML
+<!DOCTYPE html>
+<html lang="vi">
+<head><meta charset="UTF-8" /></head>
+<body style="margin:0;padding:24px;background:#f4f7f9;font-family:Arial,Helvetica,sans-serif;color:#111827;">
+  <div style="max-width:540px;margin:0 auto;background:#ffffff;border:1px solid #e5e7eb;border-radius:12px;overflow:hidden;">
+    <div style="background:#0f766e;color:#ffffff;padding:18px 24px;">
+      <div style="font-size:18px;font-weight:700;">UTH STATUS</div>
+      <div style="font-size:13px;opacity:0.9;">Cấp Lại Mật Khẩu Tài Khoản — ĐH GTVT TP.HCM</div>
+    </div>
+    <div style="padding:24px;">
+      <p style="margin:0 0 12px 0;font-size:14px;">Xin chào <strong>{$safeName}</strong>,</p>
+      <p style="margin:0 0 14px 0;font-size:14px;line-height:1.5;">
+        Quản trị viên hệ thống <strong>UTH STATUS</strong> đã cấp mật khẩu đăng nhập mới cho tài khoản <code>{$safeUsername}</code> của bạn:
+      </p>
+      <div style="margin:18px 0;padding:14px;background:#f0fdfa;border:1px dashed #0f766e;border-radius:10px;text-align:center;">
+        <span style="font-size:24px;font-weight:700;letter-spacing:2px;color:#0f766e;font-family:'Courier New',monospace;">{$safePass}</span>
+      </div>
+      <p style="margin:0 0 16px 0;font-size:13px;color:#4b5563;">
+        Vui lòng đăng nhập và đổi lại mật khẩu cá nhân để đảm bảo an toàn cho tài khoản.
+      </p>
+      <a href="{$loginUrl}" target="_blank" style="display:inline-block;background:#0f766e;color:#ffffff;text-decoration:none;font-weight:700;font-size:13px;padding:10px 20px;border-radius:8px;">
+        Đăng nhập UTH STATUS
+      </a>
+    </div>
+  </div>
+</body>
+</html>
+HTML;
+
+    return sendAppEmail($toEmail, $toName, $subject, $htmlBody);
 }

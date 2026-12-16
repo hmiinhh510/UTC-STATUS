@@ -71,9 +71,16 @@ try {
     $totalAlerts                   = $effectiveActiveIncidentsCount + $inProgressMaintCount;
 
     $stmtInitSvc = $pdo->query(
-        'SELECT s.id, s.name, s.icon, s.status, g.name AS group_name
+        'SELECT s.id, s.name, s.description, s.icon, s.status, g.name AS group_name,
+                COALESCE(ROUND(u.avg_pct, 2), 100.00) AS uptime_90d
          FROM services s
          LEFT JOIN service_groups g ON g.id = s.group_id
+         LEFT JOIN (
+             SELECT service_id, AVG(uptime_pct) AS avg_pct
+             FROM service_daily_uptime
+             WHERE snapshot_date >= DATE(NOW()) - INTERVAL 89 DAY
+             GROUP BY service_id
+         ) u ON u.service_id = s.id
          ORDER BY s.sort_order ASC, s.id ASC'
     );
     $initialServices = $stmtInitSvc->fetchAll(PDO::FETCH_ASSOC);
@@ -133,7 +140,7 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
   <!-- AI Chatbot Stylesheet -->
   <link rel="stylesheet" href="assets/css/ai_chat.css?v=2.0" />
   <!-- Modern Dashboard Stylesheet -->
-  <link rel="stylesheet" href="assets/css/uth-modern.css?v=2.1" />
+  <link rel="stylesheet" href="assets/css/uth-modern.css?v=2.2" />
   <script>
     function applyUtcTheme(theme) {
       var isDark = (theme === 'dark');
@@ -573,7 +580,7 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
                 <h2 class="uth-panel-title">
                   <span>Trạng thái dịch vụ trực tiếp</span>
                 </h2>
-                <div class="uth-panel-subtitle">Nhấp vào từng dịch vụ để xem chi tiết biểu đồ 90 ngày</div>
+                <div class="uth-panel-subtitle">Nhấp vào từng dịch vụ để xem chi tiết và thông tin hoạt động</div>
               </div>
               <span id="liveServicesCountBadge" class="uth-status-pill is-operational">
                 <?= $totalServices ?> dịch vụ
@@ -596,34 +603,29 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
                     $pillCls = 'is-operational';
                     $pillText = 'Hoạt động';
                 }
+                $svcDesc = trim((string) ($svc['description'] ?? ''));
+                if ($svcDesc === '') {
+                    $svcDesc = 'Dịch vụ CNTT trực thuộc Trường ĐH Giao thông Vận tải TP.HCM';
+                }
+                $svcUptime = number_format((float) ($svc['uptime_90d'] ?? 100.0), 1);
               ?>
-                <div class="uth-service-row" role="button" tabindex="0" onclick="openServiceDetailModal(<?= (int) $svc['id'] ?>)">
-                  <div class="uth-service-left">
+                <div class="uth-service-card" role="button" tabindex="0" onclick="openServiceDetailModal(<?= (int) $svc['id'] ?>)">
+                  <div class="uth-service-card-top">
                     <div class="uth-service-name-line">
                       <span class="uth-service-mini-icon">
                         <i class="fa-solid <?= htmlspecialchars($svc['icon'] ?: 'fa-server') ?>"></i>
                       </span>
-                      <div>
-                        <div class="uth-service-name"><?= htmlspecialchars($svc['name']) ?></div>
-                        <?php if (!empty($svc['group_name'])): ?>
-                          <div class="uth-service-group-tag"><?= htmlspecialchars($svc['group_name']) ?></div>
-                        <?php endif; ?>
-                      </div>
+                      <div class="uth-service-name"><?= htmlspecialchars($svc['name']) ?></div>
                     </div>
                     <span class="uth-status-pill <?= $pillCls ?>"><?= $pillText ?></span>
                   </div>
-                  <div class="uth-service-right">
-                    <div class="uth-timeline-labels">
-                      <span>Lịch sử hoạt động</span>
-                      <span>90 ngày</span>
-                    </div>
-                    <div class="uth-uptime-bars" aria-label="Biểu đồ uptime 90 ngày">
-                      <?php for ($b = 0; $b < 45; $b++):
-                        $barCls = ($b === 44 && $pillCls === 'is-outage') ? 'is-outage' : (($b === 44 && ($pillCls === 'is-maintenance' || $pillCls === 'is-degraded')) ? 'is-degraded' : '');
-                      ?>
-                        <span class="uth-uptime-bar <?= $barCls ?>"></span>
-                      <?php endfor; ?>
-                    </div>
+                  <p class="uth-service-desc"><?= htmlspecialchars($svcDesc) ?></p>
+                  <div class="uth-service-card-foot">
+                    <span class="uth-service-group-tag"><?= htmlspecialchars($svc['group_name'] ?: 'Hệ thống chung') ?></span>
+                    <span class="uth-service-uptime-meta">
+                      Ổn định <strong><?= $svcUptime ?>%</strong>
+                      <i class="fa-solid fa-chevron-right ms-1" style="font-size: 0.65rem; opacity: 0.65;"></i>
+                    </span>
                   </div>
                 </div>
               <?php endforeach; ?>
@@ -1210,7 +1212,7 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
   <!-- Bootstrap 5 Bundle JS -->
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <!-- Application JS -->
-  <script src="assets/js/app.js?v=4.0"></script>
+  <script src="assets/js/app.js?v=4.1"></script>
   <!-- AI Assistant Chatbot JS -->
   <script src="assets/js/ai_chat.js?v=1.1"></script>
 </body>

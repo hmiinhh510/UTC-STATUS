@@ -352,43 +352,38 @@ function renderLiveServicesList(services, searchQuery = '') {
       pillText = 'Hiệu năng giảm';
     }
 
-    const bars = Array.isArray(svc.uptime_bars) && svc.uptime_bars.length
-      ? svc.uptime_bars
-      : Array.from({ length: 45 }, (_, idx) => ({
-          date: '',
-          pct: (idx === 44 && pillCls === 'is-outage') ? 85 : ((idx === 44 && pillCls !== 'is-operational') ? 96 : 100),
-          inc: 0
-        }));
-
-    const barsHtml = bars.map(b => {
-      const pct = typeof b.pct === 'number' ? b.pct : parseFloat(b.pct || 100);
-      let bCls = '';
-      if (pct < 95) bCls = 'is-outage';
-      else if (pct < 99.5 || (b.inc && b.inc > 0)) bCls = 'is-degraded';
-      const tip = b.date ? `${b.date}: ${pct.toFixed(2)}% uptime` : `${pct.toFixed(2)}% uptime`;
-      return `<span class="uth-uptime-bar ${bCls}" title="${escHtml(tip)}"></span>`;
-    }).join('');
+    let uptimeNum = typeof svc.uptime_90d === 'number'
+      ? svc.uptime_90d
+      : parseFloat(svc.uptime_90d);
+    if (Number.isNaN(uptimeNum)) {
+      if (Array.isArray(svc.uptime_bars) && svc.uptime_bars.length) {
+        const sum = svc.uptime_bars.reduce((acc, b) => acc + (parseFloat(b.pct ?? 100) || 0), 0);
+        uptimeNum = sum / svc.uptime_bars.length;
+      } else {
+        uptimeNum = 100;
+      }
+    }
+    const uptimeStr = uptimeNum.toFixed(1);
+    const descText = (svc.description || '').trim() || 'Dịch vụ CNTT trực thuộc Trường ĐH Giao thông Vận tải TP.HCM';
 
     return `
-      <div class="uth-service-row" role="button" tabindex="0" onclick="openServiceDetailModal(${svc.id})">
-        <div class="uth-service-left">
+      <div class="uth-service-card" role="button" tabindex="0" onclick="openServiceDetailModal(${svc.id})">
+        <div class="uth-service-card-top">
           <div class="uth-service-name-line">
             <span class="uth-service-mini-icon">
               <i class="fa-solid ${escHtml(svc.icon || 'fa-server')}"></i>
             </span>
-            <div>
-              <div class="uth-service-name">${escHtml(svc.name)}</div>
-              ${svc.group_name ? `<div class="uth-service-group-tag">${escHtml(svc.group_name)}</div>` : ''}
-            </div>
+            <div class="uth-service-name">${escHtml(svc.name)}</div>
           </div>
           <span class="uth-status-pill ${pillCls}">${pillText}</span>
         </div>
-        <div class="uth-service-right">
-          <div class="uth-timeline-labels">
-            <span>Lịch sử hoạt động</span>
-            <span>90 ngày</span>
-          </div>
-          <div class="uth-uptime-bars" aria-label="Lịch sử uptime 90 ngày">${barsHtml}</div>
+        <p class="uth-service-desc">${escHtml(descText)}</p>
+        <div class="uth-service-card-foot">
+          <span class="uth-service-group-tag">${escHtml(svc.group_name || 'Hệ thống chung')}</span>
+          <span class="uth-service-uptime-meta">
+            Ổn định <strong>${uptimeStr}%</strong>
+            <i class="fa-solid fa-chevron-right ms-1" style="font-size: 0.65rem; opacity: 0.65;"></i>
+          </span>
         </div>
       </div>`;
   }).join('');

@@ -120,6 +120,12 @@ try {
             ];
         }
         $svc['uptime_bars'] = $bars;
+        if (!empty($uptimeMap[$sid])) {
+            $pctValues = array_column($uptimeMap[$sid], 'uptime_pct');
+            $svc['uptime_90d'] = round(array_sum($pctValues) / max(1, count($pctValues)), 2);
+        } else {
+            $svc['uptime_90d'] = 100.0;
+        }
     }
     unset($svc);
 

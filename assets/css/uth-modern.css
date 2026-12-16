@@ -986,50 +986,52 @@ html, body {
   color: var(--uth-text-muted);
 }
 
-/* ── Live Services List (Left Column) ─────────────────────────────────── */
+/* ── Live Services Grid (2-Column Clean Status Cards) ─────────────────── */
 .uth-services-list {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  padding: 16px 18px;
 }
 
-.uth-service-row {
+.uth-service-card {
+  background: var(--uth-surface-subtle);
+  border: 1px solid var(--uth-border);
+  border-radius: 8px;
+  padding: 13px 15px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+  min-width: 0;
+}
+
+.uth-service-card:hover {
+  background-color: var(--uth-surface-hover);
+  border-color: var(--uth-emerald);
+}
+
+.uth-service-card-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 18px;
-  padding: 13px 20px;
-  border-bottom: 1px solid var(--uth-divider);
-  cursor: pointer;
-  transition: background-color 0.14s ease;
-}
-
-.uth-service-row:last-child {
-  border-bottom: 0;
-}
-
-.uth-service-row:hover {
-  background-color: var(--uth-surface-subtle);
-}
-
-.uth-service-left {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 190px;
-  flex: 0 0 38%;
+  gap: 10px;
 }
 
 .uth-service-name-line {
   display: flex;
   align-items: center;
   gap: 10px;
+  min-width: 0;
 }
 
 .uth-service-mini-icon {
   width: 30px;
   height: 30px;
-  border-radius: 8px;
-  background: var(--uth-surface-subtle);
+  border-radius: 7px;
+  background: var(--uth-surface);
   border: 1px solid var(--uth-border);
   color: var(--uth-emerald-dark);
   display: inline-flex;
@@ -1040,31 +1042,72 @@ html, body {
 }
 
 [data-theme="dark"] .uth-service-mini-icon {
-  color: #34D399;
+  color: var(--uth-emerald-text);
 }
 
 .uth-service-name {
-  font-size: 0.92rem;
+  font-size: 0.9rem;
   font-weight: 700;
   color: var(--uth-text-primary);
   line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.uth-service-desc {
+  font-size: 0.78rem;
+  color: var(--uth-text-secondary);
+  line-height: 1.4;
+  margin: 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  min-height: 2.2em;
+}
+
+.uth-service-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--uth-divider);
 }
 
 .uth-service-group-tag {
+  font-size: 0.72rem;
+  color: var(--uth-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.uth-service-uptime-meta {
   font-size: 0.73rem;
   color: var(--uth-text-muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.uth-service-uptime-meta strong {
+  color: var(--uth-text-primary);
+  font-weight: 700;
 }
 
 .uth-status-pill {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   width: fit-content;
-  padding: 3px 10px;
+  flex-shrink: 0;
+  padding: 3px 9px;
   border-radius: 999px;
-  font-size: 0.73rem;
+  font-size: 0.71rem;
   font-weight: 700;
   line-height: 1.3;
+  white-space: nowrap;
 }
 
 .uth-status-pill::before {
@@ -1091,54 +1134,8 @@ html, body {
   color: var(--uth-maint-text);
 }
 
-/* Right side: Uptime Timeline Bars */
-.uth-service-right {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.uth-timeline-labels {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 0.72rem;
-  font-weight: 500;
-  color: var(--uth-text-muted);
-}
-
-.uth-uptime-bars {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  height: 22px;
-  width: 100%;
-}
-
-.uth-uptime-bar {
-  flex: 1;
-  height: 22px;
-  border-radius: 2px;
-  background-color: var(--uth-status-ok);
-  transition: opacity 0.12s ease;
-  min-width: 3px;
-}
-
-.uth-uptime-bar.is-degraded {
-  background-color: #D29922;
-}
-
-.uth-uptime-bar.is-outage {
-  background-color: #DA3633;
-}
-
-.uth-uptime-bar:hover {
-  opacity: 0.78;
-}
-
 .uth-services-empty {
+  grid-column: 1 / -1;
   padding: 40px 20px;
   text-align: center;
   color: var(--uth-text-muted);
@@ -1488,6 +1485,13 @@ html, body {
   }
 }
 
+@media (max-width: 767.98px) {
+  .uth-services-list {
+    grid-template-columns: 1fr;
+    padding: 14px;
+  }
+}
+
 @media (max-width: 639.98px) {
   .uth-kpi-grid {
     grid-template-columns: 1fr;
@@ -1504,18 +1508,6 @@ html, body {
 
   .uth-btn-outline {
     padding: 0 10px;
-  }
-
-  .uth-service-row {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 12px;
-    padding: 14px 16px;
-  }
-
-  .uth-service-left {
-    flex: none;
-    min-width: 0;
   }
 
   .uth-calendar-table tbody td.calendar-day-cell {

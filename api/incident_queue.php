@@ -13,6 +13,8 @@ header('X-Content-Type-Options: nosniff');
 
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../config/maintenance_lock.php';
+require_once __DIR__ . '/../config/smtp_mailer.php';
+require_once __DIR__ . '/../config/incident_media.php';
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
@@ -28,6 +30,7 @@ $method = $_SERVER['REQUEST_METHOD'];
 if ($method === 'GET') {
     try {
         $pdo = Database::getInstance();
+        ensureIncidentReportScreenshotColumn($pdo);
 
         $dateFilter = trim($_GET['date'] ?? '');
         $statusFilter = trim($_GET['status'] ?? 'all');
@@ -144,6 +147,8 @@ if ($method === 'GET') {
                 'location'             => (string) ($row['location'] ?? 'Khuôn viên trường'),
                 'title'                => (string) $row['title'],
                 'description'          => (string) $row['description'],
+                'screenshot_data'      => $row['screenshot_data'] ?? null,
+                'has_screenshot'       => !empty($row['screenshot_data']),
                 'severity'             => (string) $row['severity'],
                 'severity_label'       => $severityLabel,
                 'severity_badge_class' => $severityBadgeClass,
@@ -212,7 +217,13 @@ if ($method === 'POST') {
 
     try {
         $pdo = Database::getInstance();
-        $findStmt = $pdo->prepare('SELECT id, title, status FROM incident_reports WHERE id = :id');
+        $findStmt = $pdo->prepare(
+            'SELECT ir.id, ir.title, ir.status, ir.reporter_name, ir.reporter_email,
+                    COALESCE(s.name, "Hệ thống chung") AS service_name
+             FROM incident_reports ir
+             LEFT JOIN services s ON s.id = ir.service_id
+             WHERE ir.id = :id'
+        );
         $findStmt->execute([':id' => $reportId]);
         $report = $findStmt->fetch(PDO::FETCH_ASSOC);
 
@@ -222,6 +233,7 @@ if ($method === 'POST') {
             exit;
         }
 
+        $previousStatus = (string) ($report['status'] ?? '');
         $updateStmt = $pdo->prepare('
             UPDATE incident_reports 
             SET status = :status, admin_note = :note, updated_at = NOW() 
@@ -232,6 +244,25 @@ if ($method === 'POST') {
             ':note'   => $adminNote,
             ':id'     => $reportId
         ]);
+
+        // Tự động gửi email thông báo cho sinh viên khi sự cố được đánh dấu hoàn thành
+        $emailSent = false;
+        $emailNote = '';
+        $reporterEmail = trim((string) ($report['reporter_email'] ?? ''));
+        if ($newStatus === 'resolved' && $previousStatus !== 'resolved' && filter_var($reporterEmail, FILTER_VALIDATE_EMAIL)) {
+            $mailRes = sendFifoResolvedEmail(
+                $reporterEmail,
+                (string) ($report['reporter_name'] ?? 'Sinh viên UTH'),
+                $reportId,
+                (string) $report['title'],
+                (string) ($report['service_name'] ?? 'Hệ thống chung'),
+                $adminNote
+            );
+            $emailSent = !empty($mailRes['ok']);
+            $emailNote = $emailSent
+                ? " Đã gửi email báo hoàn thành tới {$reporterEmail}."
+                : ' (Không thể gửi email thông báo hoàn thành: ' . ($mailRes['error'] ?? 'Lỗi máy chủ thư') . ')';
+        }
 
         // Ghi nhật ký vào activity_logs
         try {
@@ -252,8 +283,9 @@ if ($method === 'POST') {
         }
 
         echo json_encode([
-            'success' => true,
-            'message' => "Đã cập nhật trạng thái sự cố #{$reportId} thành công!"
+            'success'    => true,
+            'email_sent' => $emailSent,
+            'message'    => "Đã cập nhật trạng thái sự cố #{$reportId} thành công!" . $emailNote
         ], JSON_UNESCAPED_UNICODE);
         exit;
 

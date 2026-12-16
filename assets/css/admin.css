@@ -513,6 +513,43 @@ body.admin-dashboard .utc-card {
 }
 
 /* ── Dark Mode Overrides ────────────────────────────────────────────────── */
+body.admin-dashboard .text-teal,
+body.admin-dashboard .text-teal-primary {
+  color: var(--adm-accent) !important;
+}
+
+body.admin-dashboard .bg-teal-soft {
+  background-color: #e6f4f1 !important;
+  color: #0f766e !important;
+}
+
+body.admin-dashboard .border-teal-subtle {
+  border-color: #99f6e4 !important;
+}
+
+body.admin-dashboard .fifo-calendar-filter {
+  background: var(--adm-surface) !important;
+  border-color: var(--adm-border) !important;
+  color: var(--adm-text) !important;
+}
+
+body.admin-dashboard #fifoTable tr.table-warning > td {
+  background-color: #fffbeb !important;
+  color: var(--adm-text) !important;
+}
+
+[data-theme="dark"] body.admin-dashboard .bg-teal-soft,
+[data-theme="dark"].admin-dashboard .bg-teal-soft {
+  background-color: rgba(20, 184, 166, 0.16) !important;
+  color: #5eead4 !important;
+  border-color: rgba(45, 212, 191, 0.35) !important;
+}
+
+[data-theme="dark"].admin-dashboard #fifoTable tr.table-warning > td {
+  background-color: rgba(217, 119, 6, 0.14) !important;
+  color: var(--adm-text) !important;
+}
+
 [data-theme="dark"] .admin-nav-count.is-alert {
   background: rgba(220, 38, 38, 0.18);
   color: #fca5a5;

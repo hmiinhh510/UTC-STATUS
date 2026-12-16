@@ -16,16 +16,32 @@ if (($_SESSION['admin_role'] ?? '') !== 'admin') {
     header('Location: ../index.php');
     exit;
 }
+
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && !empty($_SERVER['REQUEST_URI'])) {
+    $reqPath = (string) (parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH) ?? '');
+    if (preg_match('#/admin$#', $reqPath)) {
+        $reqQuery = (string) (parse_url($_SERVER['REQUEST_URI'], PHP_URL_QUERY) ?? '');
+        header('Location: ' . $reqPath . '/index.php' . ($reqQuery !== '' ? '?' . $reqQuery : ''));
+        exit;
+    }
+}
+
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../config/permissions.php';
 require_once __DIR__ . '/../config/service_status.php';
 require_once __DIR__ . '/../api/health_check_runner.php';
 require_once __DIR__ . '/../config/notifier.php';
 require_once __DIR__ . '/../config/mailer.php';
+require_once __DIR__ . '/../config/smtp_mailer.php';
 require_once __DIR__ . '/../config/maintenance_lock.php';
+require_once __DIR__ . '/../config/account_expiry.php';
+require_once __DIR__ . '/../config/incident_media.php';
 
 $pdo = Database::getInstance();
 $pdo->exec("SET NAMES utf8mb4");
+ensureUsersExpiryColumn($pdo);
+ensureIncidentReportScreenshotColumn($pdo);
+purgeExpiredStudentAccounts($pdo);
 
 $adminId   = (int) $_SESSION['admin_id'];
 $adminName = $_SESSION['admin_name'] ?? 'Administrator';
@@ -192,7 +208,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                             $serviceId,
                             $adminId,
                             'Quản trị viên đổi trạng thái trực tiếp trên Dashboard',
-                            $newStatus
+                            $newStatus,
+                            true
                         );
                         $effectiveStatus = $statusChange['new_status'] ?? $oldStatus;
                         logAction($pdo, $adminId, $adminName, 'quick_status', 'service', $serviceId, "Đổi trạng thái dịch vụ '{$svc['name']}' từ '{$oldStatus}' sang '{$effectiveStatus}'");
@@ -283,7 +300,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                         $serviceId,
                         $adminId,
                         'Cập nhật trạng thái khi chỉnh sửa dịch vụ',
-                        $status
+                        $status,
+                        true
                     );
                     $pdo->commit();
                     $effectiveStatus = $statusChange['new_status'] ?? $oldStatus;
@@ -1037,19 +1055,21 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
 
                 $hash = password_hash($newPassword, PASSWORD_DEFAULT);
                 $ins = $pdo->prepare(
-                    'INSERT INTO users (username, full_name, email, password, role, status, created_at)
-                     VALUES (:u, :fn, :e, :p, :r, "active", NOW())'
+                    'INSERT INTO users (username, full_name, email, password, role, status, expires_at, created_at)
+                     VALUES (:u, :fn, :e, :p, :r, "active", CASE WHEN :r_exp = "student" THEN DATE_ADD(NOW(), INTERVAL 6 YEAR) ELSE NULL END, NOW())'
                 );
                 $ins->execute([
-                    ':u'  => $newUsername,
-                    ':fn' => $newFullName,
-                    ':e'  => $newEmail,
-                    ':p'  => $hash,
-                    ':r'  => $newRole
+                    ':u'     => $newUsername,
+                    ':fn'    => $newFullName,
+                    ':e'     => $newEmail,
+                    ':p'     => $hash,
+                    ':r'     => $newRole,
+                    ':r_exp' => $newRole,
                 ]);
                 $createdId = (int)$pdo->lastInsertId();
                 logAction($pdo, $adminId, $adminName, 'create_user', 'user', $createdId, "Admin tạo tài khoản mới: {$newUsername} ({$newRole})");
-                setFlash('success', "Đã tạo tài khoản mới cho [{$newFullName} - {$newUsername}] với vai trò [{$newRole}] thành công!");
+                $expiryNote = $newRole === 'student' ? ' (Hạn sử dụng 6 năm kể từ hôm nay).' : '.';
+                setFlash('success', "Đã tạo tài khoản mới cho [{$newFullName} - {$newUsername}] với vai trò [{$newRole}] thành công{$expiryNote}");
                 break;
 
             // ── QUẢN LÝ TÀI KHOẢN: CẤP / ĐỔI MẬT KHẨU TRỰC TIẾP ───
@@ -1062,7 +1082,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                     break;
                 }
 
-                $uStmt = $pdo->prepare('SELECT id, username, full_name, role FROM users WHERE id = :id');
+                $uStmt = $pdo->prepare('SELECT id, username, full_name, email, role FROM users WHERE id = :id');
                 $uStmt->execute([':id' => $targetUserId]);
                 $targetUser = $uStmt->fetch();
 
@@ -1075,8 +1095,22 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 $upd = $pdo->prepare('UPDATE users SET password = :p, reset_token = NULL, reset_expires_at = NULL, updated_at = NOW() WHERE id = :id');
                 $upd->execute([':p' => $newHash, ':id' => $targetUserId]);
 
+                $mailMsg = '';
+                $targetEmail = trim((string) ($targetUser['email'] ?? ''));
+                if (filter_var($targetEmail, FILTER_VALIDATE_EMAIL)) {
+                    $mailRes = sendAdminPasswordIssuedEmail(
+                        $targetEmail,
+                        (string) ($targetUser['full_name'] ?: $targetUser['username']),
+                        (string) $targetUser['username'],
+                        $newPass
+                    );
+                    $mailMsg = !empty($mailRes['ok'])
+                        ? " Đã tự động gửi mật khẩu mới tới email {$targetEmail}."
+                        : " Chưa gửi được email tới {$targetEmail}: " . ($mailRes['error'] ?? 'Lỗi máy chủ thư') . '.';
+                }
+
                 logAction($pdo, $adminId, $adminName, 'reset_password', 'user', $targetUserId, "Admin cấp/đổi mật khẩu cho người dùng: {$targetUser['username']}");
-                setFlash('success', "Đã đổi mật khẩu thành công cho tài khoản {$targetUser['username']}! Mật khẩu mới là: [{$newPass}]. Hãy gửi mật khẩu này cho người dùng để đăng nhập.");
+                setFlash('success', "Đã đổi mật khẩu thành công cho tài khoản {$targetUser['username']}! Mật khẩu mới là: [{$newPass}].{$mailMsg}");
                 break;
 
             // ── QUẢN LÝ TÀI KHOẢN: ĐỔI VAI TRÒ (ROLE) ────────
@@ -1094,8 +1128,14 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                     break;
                 }
 
-                $upd = $pdo->prepare('UPDATE users SET role = :r, updated_at = NOW() WHERE id = :id');
-                $upd->execute([':r' => $targetRole, ':id' => $targetUserId]);
+                $upd = $pdo->prepare(
+                    'UPDATE users
+                     SET role = :r,
+                         expires_at = CASE WHEN :r_exp = "student" THEN COALESCE(expires_at, DATE_ADD(created_at, INTERVAL 6 YEAR)) ELSE NULL END,
+                         updated_at = NOW()
+                     WHERE id = :id'
+                );
+                $upd->execute([':r' => $targetRole, ':r_exp' => $targetRole, ':id' => $targetUserId]);
                 logAction($pdo, $adminId, $adminName, 'update_role', 'user', $targetUserId, "Đổi vai trò người dùng ID #{$targetUserId} thành {$targetRole}");
                 setFlash('success', "Đã cập nhật vai trò mới [{$targetRole}] cho tài khoản #{$targetUserId}!");
                 break;
@@ -1150,6 +1190,19 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 }
                 break;
 
+            // ── DỌN TÀI KHOẢN SINH VIÊN HẾT HẠN (>6 NĂM) ─────
+            case 'purge_expired_students':
+                $purgeRes = purgeExpiredStudentAccounts($pdo);
+                $deletedCount = (int) ($purgeRes['deleted_count'] ?? 0);
+                if ($deletedCount > 0) {
+                    $names = implode(', ', $purgeRes['usernames'] ?? []);
+                    logAction($pdo, $adminId, $adminName, 'purge_expired_students', 'user', null, "Dọn {$deletedCount} tài khoản sinh viên hết hạn (>6 năm): {$names}");
+                    setFlash('success', "Đã xóa tự động {$deletedCount} tài khoản sinh viên hết hạn sử dụng (6 năm): {$names}.");
+                } else {
+                    setFlash('info', 'Hiện không có tài khoản sinh viên nào quá hạn 6 năm cần xóa.');
+                }
+                break;
+
             // ── CẤP MẬT KHẨU CHO SINH VIÊN (XỬ LÝ YÊU CẦU QUÊN MK) ───
             case 'approve_reset_request':
                 $reqId       = (int)($_POST['request_id'] ?? 0);
@@ -1189,7 +1242,25 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 ]);
 
                 logAction($pdo, $adminId, $adminName, 'approve_reset_request', 'password_reset_request', $reqId, "Admin cấp mật khẩu mới cho sinh viên: {$req['username']}");
-                setFlash('success', "Đã cấp mật khẩu mới thành công cho sinh viên {$req['full_name']} ({$req['username']})! Mật khẩu mới là: [{$newPassword}]. Hãy gửi thông tin này cho sinh viên!");
+                $targetEmail = trim((string) ($req['email'] ?? ''));
+                if (!filter_var($targetEmail, FILTER_VALIDATE_EMAIL) && $targetUserId > 0) {
+                    $emStmt = $pdo->prepare('SELECT email FROM users WHERE id = :id LIMIT 1');
+                    $emStmt->execute([':id' => $targetUserId]);
+                    $targetEmail = trim((string) ($emStmt->fetchColumn() ?: ''));
+                }
+                $emailNote = '';
+                if (filter_var($targetEmail, FILTER_VALIDATE_EMAIL)) {
+                    $mailRes = sendAdminPasswordIssuedEmail(
+                        $targetEmail,
+                        (string) ($req['full_name'] ?: $req['username']),
+                        (string) $req['username'],
+                        $newPassword
+                    );
+                    $emailNote = !empty($mailRes['ok'])
+                        ? " Đã tự động gửi mật khẩu mới qua email tới {$targetEmail}."
+                        : " Chưa gửi được email tới {$targetEmail}: " . ($mailRes['error'] ?? 'Lỗi máy chủ thư') . '.';
+                }
+                setFlash('success', "Đã cấp mật khẩu mới thành công cho sinh viên {$req['full_name']} ({$req['username']})! Mật khẩu mới là: [{$newPassword}].{$emailNote}");
                 break;
 
             // ── HỦY YÊU CẦU QUÊN MẬT KHẨU ─────────────────────
@@ -1215,7 +1286,13 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                     break;
                 }
 
-                $stmt = $pdo->prepare('SELECT id, title, status FROM incident_reports WHERE id = :id');
+                $stmt = $pdo->prepare(
+                    'SELECT ir.id, ir.title, ir.status, ir.reporter_name, ir.reporter_email,
+                            COALESCE(s.name, "Hệ thống chung") AS service_name
+                     FROM incident_reports ir
+                     LEFT JOIN services s ON s.id = ir.service_id
+                     WHERE ir.id = :id'
+                );
                 $stmt->execute([':id' => $reportId]);
                 $rep = $stmt->fetch();
 
@@ -1224,11 +1301,28 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                     break;
                 }
 
+                $previousStatus = (string) ($rep['status'] ?? '');
                 $upStmt = $pdo->prepare('UPDATE incident_reports SET status = :status, admin_note = :note, updated_at = NOW() WHERE id = :id');
                 $upStmt->execute([':status' => $newStatus, ':note' => $adminNote, ':id' => $reportId]);
 
+                $emailMsg = '';
+                $reporterEmail = trim((string) ($rep['reporter_email'] ?? ''));
+                if ($newStatus === 'resolved' && $previousStatus !== 'resolved' && filter_var($reporterEmail, FILTER_VALIDATE_EMAIL)) {
+                    $mailRes = sendFifoResolvedEmail(
+                        $reporterEmail,
+                        (string) ($rep['reporter_name'] ?? 'Sinh viên UTH'),
+                        $reportId,
+                        (string) $rep['title'],
+                        (string) ($rep['service_name'] ?? 'Hệ thống chung'),
+                        $adminNote
+                    );
+                    $emailMsg = !empty($mailRes['ok'])
+                        ? " Đã tự động gửi email thông báo hoàn thành tới {$reporterEmail}."
+                        : " Không thể gửi email tới {$reporterEmail}: " . ($mailRes['error'] ?? 'Lỗi máy chủ thư') . '.';
+                }
+
                 logAction($pdo, $adminId, $adminName, 'update_fifo_incident', 'incident_report', $reportId, "Đổi trạng thái sự cố FIFO [#{$reportId}] sang [{$newStatus}] - Ghi chú: {$adminNote}");
-                setFlash('success', "Đã cập nhật trạng thái sự cố FIFO #{$reportId} sang [{$newStatus}] thành công!");
+                setFlash('success', "Đã cập nhật trạng thái sự cố FIFO #{$reportId} sang [{$newStatus}] thành công!{$emailMsg}");
                 break;
 
             // ── XÓA BÁO CÁO SỰ CỐ TRONG HÀNG ĐỢI FIFO ────────────────────────
@@ -1464,7 +1558,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     }
 
     $targetHash = '';
-    if (in_array($action, ['create_user', 'reset_user_password', 'update_user_role', 'toggle_user_status', 'delete_user', 'approve_reset_request', 'cancel_reset_request', 'verify_subscription', 'delete_subscription', 'send_test_notification'], true)) {
+    if (in_array($action, ['create_user', 'reset_user_password', 'update_user_role', 'toggle_user_status', 'delete_user', 'purge_expired_students', 'approve_reset_request', 'cancel_reset_request', 'verify_subscription', 'delete_subscription', 'send_test_notification'], true)) {
         $targetHash = '#tab-subscribers';
     } elseif (in_array($action, ['create_incident', 'update_incident', 'add_incident_update', 'resolve_incident', 'delete_incident'], true)) {
         $targetHash = '#tab-incidents';
@@ -1570,7 +1664,7 @@ $pendingResetCount = 0;
 
 if ($adminRole === 'admin') {
     $allUsers = $pdo->query(
-        'SELECT id, username, full_name, email, role, status, created_at
+        'SELECT id, username, full_name, email, role, status, expires_at, created_at
          FROM users
          ORDER BY id DESC'
     )->fetchAll();
@@ -1841,10 +1935,6 @@ $aiSettings = loadAiSettings();
           <i class="fa-solid fa-arrow-up-right-from-square"></i>
           <span>Xem Trang Lịch Dịch Vụ</span>
         </a>
-        <a href="links.php" class="admin-sidebar-link" title="Xem danh mục tất cả địa chỉ Web &amp; Admin">
-          <i class="fa-solid fa-link"></i>
-          <span>Địa chỉ Web &amp; Admin</span>
-        </a>
       </div>
     </aside>
 
@@ -1861,11 +1951,20 @@ $aiSettings = loadAiSettings();
         </div>
 
         <div class="d-flex align-items-center gap-2">
-          <?php if (!empty($siteLockState['locked'])): ?>
-            <a href="#tab-maintenances" onclick="switchAdminTab('#tab-maintenances')" class="btn btn-sm btn-danger fw-600 d-none d-sm-inline-flex align-items-center gap-1" title="Đường link công khai đang khóa bảo trì">
-              <i class="fa-solid fa-lock"></i>
-              <span>Web đang khóa bảo trì</span>
-            </a>
+          <?php if ($adminRole === 'admin'): ?>
+            <?php $isTopLocked = !empty($siteLockState['locked']); ?>
+            <form method="POST" action="index.php" class="d-inline"
+                  onsubmit="return confirm('<?= $isTopLocked ? 'Mở khóa tổng để sinh viên và người dùng truy cập lại bình thường?' : 'Bật KHÓA TỔNG toàn trang sinh viên/công khai ngay lập tức? Người dùng truy cập sẽ thấy thông báo hệ thống đang bảo trì (HTTP 503).' ?>');">
+              <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>" />
+              <input type="hidden" name="action" value="update_maintenance_lock" />
+              <input type="hidden" name="lock_mode" value="<?= $isTopLocked ? 'unlock_now' : 'lock_now' ?>" />
+              <button type="submit" id="btnTopbarMasterLock"
+                      class="btn btn-sm <?= $isTopLocked ? 'btn-danger' : 'btn-outline-danger' ?> fw-700 d-inline-flex align-items-center gap-1"
+                      title="<?= $isTopLocked ? 'Đang bật Khóa tổng bảo trì — Bấm để mở khóa lại trang' : 'Khóa tổng ngay toàn bộ đường link công khai khi bảo trì hệ thống' ?>">
+                <i class="fa-solid <?= $isTopLocked ? 'fa-lock-open' : 'fa-lock' ?>"></i>
+                <span><?= $isTopLocked ? 'Đang Khóa tổng (Mở)' : 'Khóa tổng' ?></span>
+              </button>
+            </form>
           <?php endif; ?>
           <!-- Nút chạy Health Check tự động -->
           <form method="POST" action="index.php" class="d-inline">
@@ -2184,8 +2283,8 @@ $aiSettings = loadAiSettings();
               <p class="text-muted small mb-0">Tạo sự cố mới, cập nhật tiến độ khắc phục và đóng sự cố.</p>
             </div>
             <div class="d-flex align-items-center gap-2">
-              <button type="button" class="btn btn-sm btn-outline-teal fw-600" onclick="exportIncidentsCsv()" title="Xuất danh sách sự cố đang hiển thị ra file CSV">
-                <i class="fa-solid fa-file-csv me-1"></i>Xuất CSV
+              <button type="button" class="btn btn-sm btn-outline-teal fw-600" onclick="exportIncidentsCsv()" title="Xuất danh sách sự cố đang hiển thị ra file Excel (.xls)">
+                <i class="fa-solid fa-file-excel me-1"></i>Xuất Excel
               </button>
               <?php if ($adminRole !== 'student'): ?>
               <button class="btn btn-sm btn-danger fw-600" data-bs-toggle="modal" data-bs-target="#modalAddIncident">
@@ -2434,8 +2533,8 @@ $aiSettings = loadAiSettings();
               <p class="text-muted small mb-0">Lên kế hoạch bảo trì định kỳ, nâng cấp hạ tầng mạng và ứng dụng.</p>
             </div>
             <div class="d-flex align-items-center gap-2">
-              <button type="button" class="btn btn-sm btn-outline-teal fw-600" onclick="exportMaintenancesCsv()" title="Xuất danh sách lịch bảo trì đang hiển thị ra file CSV">
-                <i class="fa-solid fa-file-csv me-1"></i>Xuất CSV
+              <button type="button" class="btn btn-sm btn-outline-teal fw-600" onclick="exportMaintenancesCsv()" title="Xuất danh sách lịch bảo trì đang hiển thị ra file Excel (.xls)">
+                <i class="fa-solid fa-file-excel me-1"></i>Xuất Excel
               </button>
               <?php if ($adminRole !== 'student'): ?>
               <button class="btn btn-sm btn-primary fw-600" style="background-color:var(--teal-primary);border-color:var(--teal-primary)" data-bs-toggle="modal" data-bs-target="#modalAddMaintenance">
@@ -2697,8 +2796,8 @@ $aiSettings = loadAiSettings();
               <p class="text-muted small mb-0">Phân loại các danh mục dịch vụ trong trường.</p>
             </div>
             <div class="d-flex align-items-center gap-2">
-              <button type="button" class="btn btn-sm btn-outline-teal fw-600" onclick="exportGroupsCsv()" title="Xuất danh sách nhóm dịch vụ ra file CSV">
-                <i class="fa-solid fa-file-csv me-1"></i>Xuất CSV
+              <button type="button" class="btn btn-sm btn-outline-teal fw-600" onclick="exportGroupsCsv()" title="Xuất danh sách nhóm dịch vụ ra file Excel (.xls)">
+                <i class="fa-solid fa-file-excel me-1"></i>Xuất Excel
               </button>
               <?php if ($adminRole === 'admin'): ?>
                 <button class="btn btn-sm btn-primary fw-600" style="background-color:var(--teal-primary);border-color:var(--teal-primary)" data-bs-toggle="modal" data-bs-target="#modalAddGroup">
@@ -2822,8 +2921,8 @@ $aiSettings = loadAiSettings();
               </p>
             </div>
             <div class="d-flex flex-wrap gap-2 no-print">
-              <button type="button" class="btn btn-sm btn-outline-teal d-inline-flex align-items-center gap-2 fw-600" onclick="exportSlaReportCsv()" title="Tải bảng dữ liệu SLA định dạng file CSV tương thích Excel">
-                <i class="fa-solid fa-file-excel text-success"></i>Xuất Excel / CSV
+              <button type="button" class="btn btn-sm btn-outline-teal d-inline-flex align-items-center gap-2 fw-600" onclick="exportSlaReportCsv()" title="Tải bảng dữ liệu SLA định dạng Excel (.xls)">
+                <i class="fa-solid fa-file-excel text-success"></i>Xuất Excel
               </button>
               <button type="button" class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-2 fw-600" onclick="window.print()" title="In hoặc lưu báo cáo dưới dạng tệp PDF">
                 <i class="fa-solid fa-print"></i>In Báo Cáo
@@ -3159,8 +3258,8 @@ $aiSettings = loadAiSettings();
                 <h6 class="fw-800 mb-0" style="color:var(--teal-primary)"><i class="fa-solid fa-clock-rotate-left me-2"></i>Nhật Ký Thao Tác (Activity Logs)</h6>
                 <div class="d-flex align-items-center gap-2">
                   <input type="text" id="auditSearchInput" class="form-control form-control-sm" style="width: 190px;" placeholder="Lọc nhật ký..." oninput="filterAuditTable(true)" />
-                  <button type="button" class="btn btn-sm btn-outline-teal text-nowrap" onclick="exportAuditLogsCsv()" title="Xuất file CSV nhật ký hoạt động">
-                    <i class="fa-solid fa-file-csv me-1"></i>Xuất CSV
+                  <button type="button" class="btn btn-sm btn-outline-teal text-nowrap" onclick="exportAuditLogsCsv()" title="Xuất file Excel nhật ký hoạt động">
+                    <i class="fa-solid fa-file-excel me-1"></i>Xuất Excel
                   </button>
                 </div>
               </div>
@@ -3235,8 +3334,8 @@ $aiSettings = loadAiSettings();
                 <h6 class="fw-800 mb-0" style="color:var(--teal-primary)"><i class="fa-solid fa-timeline me-2"></i>Lịch Sử Thay Đổi Trạng Thái Dịch Vụ</h6>
                 <div class="d-flex align-items-center gap-2">
                   <input type="text" id="statusHistSearchInput" class="form-control form-control-sm" style="width: 150px;" placeholder="Lọc lịch sử..." oninput="filterStatusHistoryTable()" />
-                  <button type="button" class="btn btn-sm btn-outline-teal text-nowrap" onclick="exportStatusHistoryCsv()" title="Xuất file CSV lịch sử trạng thái dịch vụ">
-                    <i class="fa-solid fa-file-csv me-1"></i>Xuất CSV
+                  <button type="button" class="btn btn-sm btn-outline-teal text-nowrap" onclick="exportStatusHistoryCsv()" title="Xuất file Excel lịch sử trạng thái dịch vụ">
+                    <i class="fa-solid fa-file-excel me-1"></i>Xuất Excel
                   </button>
                 </div>
               </div>
@@ -3287,7 +3386,14 @@ $aiSettings = loadAiSettings();
               </h5>
               <p class="text-muted small mb-0">Quản trị danh sách tài khoản sinh viên/quản trị và xử lý các yêu cầu quên mật khẩu của sinh viên.</p>
             </div>
-            <div class="d-flex align-items-center gap-2">
+            <div class="d-flex align-items-center flex-wrap gap-2">
+              <form method="POST" action="index.php" class="d-inline" onsubmit="return confirm('Kiểm tra và xóa tất cả tài khoản Sinh viên đã quá hạn sử dụng 6 năm?');">
+                <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>" />
+                <input type="hidden" name="action" value="purge_expired_students" />
+                <button type="submit" class="btn btn-sm btn-outline-danger" title="Tài khoản sinh viên có hạn sử dụng 6 năm kể từ ngày tạo">
+                  <i class="fa-solid fa-broom me-1"></i>Dọn TK hết hạn (&gt;6 năm)
+                </button>
+              </form>
               <button type="button" class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#modalCreateUser" style="background-color:var(--teal-primary);border-color:var(--teal-primary)">
                 <i class="fa-solid fa-user-plus me-1"></i>Thêm Tài Khoản Mới
               </button>
@@ -3354,13 +3460,15 @@ $aiSettings = loadAiSettings();
                       <th>Vai trò</th>
                       <th>Trạng thái</th>
                       <th>Ngày tạo</th>
+                      <th>Hạn sử dụng</th>
                       <th class="text-end">Hành động quản lý</th>
                     </tr>
                   </thead>
                   <tbody>
                     <?php if (empty($allUsers)): ?>
-                      <tr><td colspan="8" class="text-center py-4 text-muted">Chưa có tài khoản nào trong hệ thống.</td></tr>
+                      <tr><td colspan="9" class="text-center py-4 text-muted">Chưa có tài khoản nào trong hệ thống.</td></tr>
                     <?php else: foreach ($allUsers as $u): ?>
+                      <?php $expInfo = formatStudentExpiryInfo($u['expires_at'] ?? null, (string) ($u['role'] ?? 'student')); ?>
                       <tr class="user-row"
                           data-role="<?= htmlspecialchars($u['role']) ?>"
                           data-search="<?= htmlspecialchars(mb_strtolower(($u['username'] ?? '') . ' ' . ($u['full_name'] ?? '') . ' ' . ($u['email'] ?? ''))) ?>">
@@ -3388,6 +3496,12 @@ $aiSettings = loadAiSettings();
                           <?php endif; ?>
                         </td>
                         <td class="small text-muted"><?= date('d/m/Y H:i', strtotime($u['created_at'])) ?></td>
+                        <td>
+                          <span class="badge <?= htmlspecialchars($expInfo['badge_class']) ?>" style="font-size:0.74rem">
+                            <i class="fa-regular fa-hourglass-half me-1"></i><?= htmlspecialchars($expInfo['label']) ?>
+                          </span>
+                          <div class="text-muted mt-1" style="font-size:0.71rem"><?= htmlspecialchars($expInfo['sublabel']) ?></div>
+                        </td>
                         <td class="text-end">
                           <!-- Cấp / Đổi Mật khẩu -->
                           <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2" style="font-size:0.75rem" 
@@ -3543,8 +3657,8 @@ $aiSettings = loadAiSettings();
                   <button type="button" class="btn btn-sm btn-outline-secondary" onclick="resetSubscriberFilters()" title="Đặt lại bộ lọc">
                     <i class="fa-solid fa-rotate-left"></i>
                   </button>
-                  <button type="button" class="btn btn-sm btn-outline-teal text-nowrap" onclick="exportSubscribersCsv()" title="Xuất CSV danh sách đăng ký">
-                    <i class="fa-solid fa-file-csv me-1"></i>Xuất CSV
+                  <button type="button" class="btn btn-sm btn-outline-teal text-nowrap" onclick="exportSubscribersCsv()" title="Xuất file Excel danh sách đăng ký">
+                    <i class="fa-solid fa-file-excel me-1"></i>Xuất Excel
                   </button>
                   <?php if ($adminRole === 'admin'): ?>
                     <form method="POST" action="index.php" class="d-inline" onsubmit="return confirm('Gửi thông báo kiểm tra tới tất cả kênh đã xác thực?');">
@@ -3657,8 +3771,8 @@ $aiSettings = loadAiSettings();
               </p>
             </div>
             <div class="d-flex align-items-center gap-2">
-              <button type="button" class="btn btn-sm btn-outline-teal fw-600" onclick="exportFifoReportsCsv()" title="Xuất danh sách hàng đợi FIFO đang hiển thị ra file CSV">
-                <i class="fa-solid fa-file-csv me-1"></i>Xuất CSV
+              <button type="button" class="btn btn-sm btn-outline-teal fw-600" onclick="exportFifoReportsCsv()" title="Xuất danh sách hàng đợi FIFO đang hiển thị ra file Excel (.xls)">
+                <i class="fa-solid fa-file-excel me-1"></i>Xuất Excel
               </button>
               <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-3 py-1-5 rounded-pill fw-700">
                 <i class="fa-solid fa-clock me-1"></i><?= $pendingFifoCount ?> sự cố chờ xử lý
@@ -3791,6 +3905,13 @@ $aiSettings = loadAiSettings();
                         <div class="small text-secondary mb-1" style="max-width: 320px; line-height: 1.4;">
                           <?= nl2br(htmlspecialchars($rep['description'])) ?>
                         </div>
+                        <?php if (!empty($rep['screenshot_data'])): ?>
+                          <div class="mt-1 mb-1">
+                            <button type="button" class="btn btn-sm btn-outline-info py-0 px-2" style="font-size: 0.74rem;" onclick="openViewFifoModal(<?= (int)$rep['id'] ?>)">
+                              <i class="fa-regular fa-image me-1"></i>Có ảnh chụp màn hình
+                            </button>
+                          </div>
+                        <?php endif; ?>
                         <?php if (!empty($rep['admin_note'])): ?>
                           <div class="p-1-5 px-2 rounded small border text-teal mt-1" style="background: var(--green-box-bg); border-color: var(--green-mint-border) !important; font-size:0.75rem">
                             <strong><i class="fa-solid fa-comment-dots me-1"></i>IT Note:</strong> <?= htmlspecialchars($rep['admin_note']) ?>
@@ -3826,6 +3947,11 @@ $aiSettings = loadAiSettings();
 
                       <!-- Cột 8: Thao Tác -->
                       <td class="text-end text-nowrap">
+                        <button type="button" class="btn btn-sm btn-outline-primary px-2 py-1 me-1" style="font-size: 0.78rem;"
+                                onclick="openViewFifoModal(<?= (int)$rep['id'] ?>)"
+                                title="Xem toàn bộ nội dung mô tả và ảnh chụp màn hình">
+                          <i class="fa-regular fa-eye me-1"></i>Xem chi tiết
+                        </button>
                         <button type="button" class="btn btn-sm btn-outline-teal px-2 py-1" style="font-size: 0.78rem;"
                                 onclick="openUpdateFifoModal(<?= $rep['id'] ?>, '<?= htmlspecialchars($rep['title'], ENT_QUOTES) ?>', '<?= htmlspecialchars($rep['status'], ENT_QUOTES) ?>', '<?= htmlspecialchars($rep['admin_note'] ?? '', ENT_QUOTES) ?>')">
                           <i class="fa-solid fa-pen-to-square me-1"></i>Xử lý
@@ -4311,6 +4437,7 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
                 <option value="student" selected>Sinh viên (student) - Chỉ xem lịch dịch vụ</option>
                 <option value="admin">Quản trị viên (admin) - Toàn quyền hệ thống</option>
               </select>
+              <div class="form-text small">Tài khoản Sinh viên có thời hạn sử dụng tự động là 6 năm kể từ ngày tạo.</div>
             </div>
           </div>
           <div class="modal-footer border-0">
@@ -4453,6 +4580,59 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
     </div>
   </div>
   <?php endif; ?>
+
+  <!-- Modal Xem Chi Tiết Báo Cáo Sự Cố FIFO -->
+  <div class="modal fade" id="modalViewFifoDetail" tabindex="-1">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+      <div class="modal-content utc-modal">
+        <div class="modal-header">
+          <h5 class="modal-title fw-700 text-teal">
+            <i class="fa-regular fa-eye me-2"></i>Chi Tiết Báo Cáo Sự Cố <span id="fifoDetailHeaderId"></span>
+          </h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <div class="p-3 rounded border bg-light mb-3">
+            <div class="fw-800 fs-6 text-dark mb-2" id="fifoDetailTitle"></div>
+            <div class="row g-2 small">
+              <div class="col-md-6"><strong>Sinh viên gửi:</strong> <span id="fifoDetailReporter"></span></div>
+              <div class="col-md-6"><strong>Email liên hệ:</strong> <span id="fifoDetailEmail"></span></div>
+              <div class="col-md-6"><strong>Dịch vụ ảnh hưởng:</strong> <span id="fifoDetailService"></span></div>
+              <div class="col-md-6"><strong>Vị trí / Khu vực:</strong> <span id="fifoDetailLocation"></span></div>
+              <div class="col-md-6"><strong>Thời gian gửi:</strong> <span id="fifoDetailTime"></span></div>
+              <div class="col-md-6"><strong>Trạng thái hiện tại:</strong> <span id="fifoDetailStatus"></span></div>
+            </div>
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label small fw-700 text-muted text-uppercase">Mô tả chi tiết lỗi của sinh viên</label>
+            <div id="fifoDetailDescription" class="p-3 rounded border bg-white text-dark" style="white-space: pre-wrap; line-height: 1.6;"></div>
+          </div>
+
+          <div id="fifoDetailAdminNoteWrap" class="mb-3 d-none">
+            <label class="form-label small fw-700 text-teal text-uppercase">Phản hồi / Ghi chú của IT</label>
+            <div id="fifoDetailAdminNote" class="p-3 rounded border" style="background: var(--green-box-bg); border-color: var(--green-mint-border) !important; white-space: pre-wrap;"></div>
+          </div>
+
+          <div id="fifoDetailScreenshotWrap" class="d-none">
+            <label class="form-label small fw-700 text-muted text-uppercase">Ảnh chụp màn hình đính kèm</label>
+            <div class="border rounded p-2 bg-light text-center">
+              <img id="fifoDetailScreenshotImg" src="" alt="Ảnh chụp màn hình lỗi" class="img-fluid rounded" style="max-height: 440px;" />
+            </div>
+          </div>
+          <div id="fifoDetailNoScreenshot" class="text-muted small fst-italic">
+            <i class="fa-regular fa-image me-1"></i>Sinh viên không đính kèm ảnh chụp màn hình cho báo cáo này.
+          </div>
+        </div>
+        <div class="modal-footer border-0">
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Đóng</button>
+          <button type="button" class="btn btn-primary" id="btnFifoDetailOpenUpdate" style="background-color:var(--teal-primary);border-color:var(--teal-primary)">
+            <i class="fa-solid fa-pen-to-square me-1"></i>Xử Lý / Cập Nhật Trạng Thái
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- Modal Cập Nhật Sự Cố Hàng Đợi FIFO -->
   <div class="modal fade" id="modalUpdateFifoIncident" tabindex="-1">
@@ -4710,34 +4890,120 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
 
   function exportSlaReportCsv() {
     const rawData = <?= json_encode($analyticsData) ?>;
-    let csvContent = '\uFEFF'; // UTF-8 BOM cho Excel
-    csvContent += "STT,Mã Dịch Vụ,Tên Dịch Vụ,Phân Nhóm,Trạng Thái Hiện Tại,Tỷ Lệ Uptime 90D (%),Số Sự Cố (90D),Tổng Downtime (Phút),MTTR (Phút),Đánh Giá SLA\n";
-    
-    rawData.forEach((item, index) => {
-      let slaText = item.uptime_pct >= 99.5 ? "Đạt chuẩn SLA 99.5%" : (item.uptime_pct >= 98.0 ? "Sát ngưỡng SLA" : "Vi phạm SLA");
-      let row = [
+    const headers = [
+      'STT',
+      'Mã Dịch Vụ',
+      'Tên Dịch Vụ',
+      'Phân Nhóm',
+      'Trạng Thái Hiện Tại',
+      'Tỷ Lệ Uptime 90D (%)',
+      'Số Sự Cố (90D)',
+      'Tổng Downtime (Phút)',
+      'MTTR (Phút)',
+      'Đánh Giá SLA'
+    ];
+    const rows = rawData.map((item, index) => {
+      const slaText = item.uptime_pct >= 99.5
+        ? 'Đạt chuẩn SLA 99.5%'
+        : (item.uptime_pct >= 98.0 ? 'Sát ngưỡng SLA' : 'Vi phạm SLA');
+      return [
         index + 1,
         'SVC-' + item.id,
-        '"' + (item.name || '').replace(/"/g, '""') + '"',
-        '"' + (item.group || 'Chung').replace(/"/g, '""') + '"',
-        item.status,
-        item.uptime_pct + '%',
-        item.incident_count,
-        item.downtime_min,
-        item.mttr_min,
-        '"' + slaText + '"'
+        item.name || '',
+        item.group || 'Chung',
+        item.status || '',
+        (item.uptime_pct ?? '') + '%',
+        item.incident_count ?? 0,
+        item.downtime_min ?? 0,
+        item.mttr_min ?? 0,
+        slaText
       ];
-      csvContent += row.join(",") + "\n";
     });
+    downloadExcelFile(
+      'Bao_Cao_SLA_UTH_STATUS_90_Ngay_' + new Date().toISOString().slice(0, 10) + '.xls',
+      headers,
+      rows,
+      'Bao Cao SLA 90 Ngay'
+    );
+  }
 
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.setAttribute("href", url);
-    link.setAttribute("download", "Bao_Cao_SLA_UTH_STATUS_90_Ngay_" + new Date().toISOString().slice(0, 10) + ".csv");
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+  <?php
+    $fifoDetailsPayload = [];
+    foreach ($fifoIncidents as $rep) {
+        $fid = (int) $rep['id'];
+        $fifoDetailsPayload[$fid] = [
+            'id'              => $fid,
+            'title'           => (string) ($rep['title'] ?? ''),
+            'description'     => (string) ($rep['description'] ?? ''),
+            'reporter_name'   => (string) ($rep['reporter_name'] ?? ''),
+            'student_code'    => (string) ($rep['student_code'] ?? ''),
+            'reporter_email'  => (string) ($rep['reporter_email'] ?? ''),
+            'service_name'    => (string) ($rep['service_name'] ?? 'Hệ thống chung'),
+            'location'        => (string) ($rep['location'] ?? ''),
+            'status'          => (string) ($rep['status'] ?? 'pending'),
+            'severity'        => (string) ($rep['severity'] ?? 'medium'),
+            'admin_note'      => (string) ($rep['admin_note'] ?? ''),
+            'created_at'      => date('H:i:s - d/m/Y', strtotime((string) $rep['created_at'])),
+            'screenshot_data' => (string) ($rep['screenshot_data'] ?? ''),
+        ];
+    }
+  ?>
+  window.__fifoReportsMap = <?= json_encode($fifoDetailsPayload, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+
+  function openViewFifoModal(reportId) {
+    const item = window.__fifoReportsMap ? window.__fifoReportsMap[reportId] : null;
+    if (!item) return;
+
+    const statusLabels = {
+      pending: 'Chờ xử lý',
+      in_progress: 'Đang xử lý',
+      triaged: 'Đã phân loại',
+      confirmed: 'Đã xác nhận',
+      resolved: 'Đã hoàn thành',
+      rejected: 'Từ chối / Không hợp lệ'
+    };
+
+    document.getElementById('fifoDetailHeaderId').textContent = '#' + item.id;
+    document.getElementById('fifoDetailTitle').textContent = item.title || '';
+    document.getElementById('fifoDetailReporter').textContent = (item.reporter_name || 'Sinh viên') + (item.student_code ? ' (' + item.student_code + ')' : '');
+    document.getElementById('fifoDetailEmail').textContent = item.reporter_email || 'Không cung cấp';
+    document.getElementById('fifoDetailService').textContent = item.service_name || 'Hệ thống chung';
+    document.getElementById('fifoDetailLocation').textContent = item.location || 'Hệ thống trực tuyến';
+    document.getElementById('fifoDetailTime').textContent = item.created_at || '';
+    document.getElementById('fifoDetailStatus').textContent = statusLabels[item.status] || item.status;
+    document.getElementById('fifoDetailDescription').textContent = item.description || '';
+
+    const noteWrap = document.getElementById('fifoDetailAdminNoteWrap');
+    const noteEl = document.getElementById('fifoDetailAdminNote');
+    if (item.admin_note) {
+      noteEl.textContent = item.admin_note;
+      noteWrap.classList.remove('d-none');
+    } else {
+      noteWrap.classList.add('d-none');
+    }
+
+    const shotWrap = document.getElementById('fifoDetailScreenshotWrap');
+    const shotImg = document.getElementById('fifoDetailScreenshotImg');
+    const noShot = document.getElementById('fifoDetailNoScreenshot');
+    if (item.screenshot_data) {
+      shotImg.src = item.screenshot_data;
+      shotWrap.classList.remove('d-none');
+      noShot.classList.add('d-none');
+    } else {
+      shotImg.src = '';
+      shotWrap.classList.add('d-none');
+      noShot.classList.remove('d-none');
+    }
+
+    const updateBtn = document.getElementById('btnFifoDetailOpenUpdate');
+    updateBtn.onclick = function() {
+      const detailModalEl = document.getElementById('modalViewFifoDetail');
+      const instance = bootstrap.Modal.getInstance(detailModalEl);
+      if (instance) instance.hide();
+      openUpdateFifoModal(item.id, item.title, item.status, item.admin_note || '');
+    };
+
+    new bootstrap.Modal(document.getElementById('modalViewFifoDetail')).show();
   }
 
   // ── Modal Helpers for FIFO Incidents ────────────────

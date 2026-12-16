@@ -286,23 +286,53 @@ function resetUserFilters() {
   filterUsersTable();
 }
 
-function downloadCsvFile(filename, headers, rows) {
-  const escapeCell = (val) => '"' + String(val ?? '').replace(/"/g, '""') + '"';
-  let csvContent = '\uFEFF';
-  csvContent += headers.map(escapeCell).join(',') + '\n';
-  rows.forEach(row => {
-    csvContent += row.map(escapeCell).join(',') + '\n';
-  });
+function escapeHtmlExcelCell(val) {
+  return String(val ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
 
-  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+function downloadExcelFile(filename, headers, rows, sheetTitle = 'UTH STATUS') {
+  const safeName = String(filename || 'export.xls').replace(/\.csv$/i, '.xls');
+  const xlsName  = safeName.toLowerCase().endsWith('.xls') ? safeName : (safeName + '.xls');
+  const theadHtml = '<tr>' + headers.map(h =>
+    `<th style="background:#0f766e;color:#ffffff;font-weight:700;padding:8px 10px;border:1px solid #cbd5e1;text-align:left;white-space:nowrap;">${escapeHtmlExcelCell(h)}</th>`
+  ).join('') + '</tr>';
+
+  const tbodyHtml = rows.map(row =>
+    '<tr>' + row.map(cell =>
+      `<td style="padding:7px 10px;border:1px solid #cbd5e1;vertical-align:top;mso-number-format:'\\@';">${escapeHtmlExcelCell(cell)}</td>`
+    ).join('') + '</tr>'
+  ).join('');
+
+  const htmlWorkbook = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+<head>
+  <meta charset="UTF-8" />
+  <!--[if gte mso 9]><xml><x:ExcelWorkbook><x:ExcelWorksheets><x:ExcelWorksheet><x:Name>${escapeHtmlExcelCell(sheetTitle)}</x:Name><x:WorksheetOptions><x:DisplayGridlines/></x:WorksheetOptions></x:ExcelWorksheet></x:ExcelWorksheets></x:ExcelWorkbook></xml><![endif]-->
+</head>
+<body>
+  <table border="1" cellspacing="0" cellpadding="4" style="border-collapse:collapse;font-family:Arial,sans-serif;font-size:11pt;">
+    <thead>${theadHtml}</thead>
+    <tbody>${tbodyHtml}</tbody>
+  </table>
+</body>
+</html>`;
+
+  const blob = new Blob(['\uFEFF' + htmlWorkbook], { type: 'application/vnd.ms-excel;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.setAttribute('href', url);
-  link.setAttribute('download', filename);
+  link.setAttribute('download', xlsName);
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
   URL.revokeObjectURL(url);
+}
+
+function downloadCsvFile(filename, headers, rows) {
+  downloadExcelFile(filename, headers, rows, 'UTH STATUS');
 }
 
 window.__auditCurrentPage = 1;

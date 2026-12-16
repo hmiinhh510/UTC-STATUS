@@ -37,15 +37,16 @@ jobs:
       UTH_STATUS_DB_NAME: status_page_db
       UTH_STATUS_DB_USER: root
       UTH_STATUS_DB_PASS: root
+      UTH_MAIL_DISABLE_SMTP: "1"
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Setup PHP 8.3
+      - name: Setup PHP 8.2
         uses: shivammathur/setup-php@v2
         with:
-          php-version: "8.3"
+          php-version: "8.2"
           extensions: pdo_mysql, mysqli, mbstring, curl, json
           coverage: none
 

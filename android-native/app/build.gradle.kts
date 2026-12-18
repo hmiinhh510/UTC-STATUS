@@ -11,8 +11,8 @@ android {
         applicationId = "vn.edu.uth.status"
         minSdk = 24
         targetSdk = 34
-        versionCode = 4
-        versionName = "3.1"
+        versionCode = 5
+        versionName = "3.2"
 
         buildConfigField("String", "API_BASE_URL", "\"https://uth.up.railway.app/\"")
         vectorDrawables {

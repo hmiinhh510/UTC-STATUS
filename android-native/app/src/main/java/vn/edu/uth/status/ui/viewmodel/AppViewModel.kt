@@ -67,6 +67,7 @@ data class AppUiState(
     val incidentsList: List<IncidentDto> = emptyList(),
     val myReports: List<MyReportDto> = emptyList(),
     val isMyReportsLoading: Boolean = false,
+    val itAnnouncements: List<ItAnnouncementDto> = emptyList(),
     val lastReportId: Int? = null,
     val subscribeResult: SubscribeResponse? = null,
     val chatMessages: List<ChatBubble> = initialAgentBubbles("student"),
@@ -128,6 +129,18 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(errorMessage = null, successMessage = null) }
     }
 
+    fun clearSavedCredentials() {
+        sessionManager.clearRememberedCredentials()
+        _uiState.update {
+            it.copy(
+                rememberCredentials = false,
+                savedAccount = "",
+                savedPassword = "",
+                successMessage = "Đã xóa thông tin đăng nhập đã lưu."
+            )
+        }
+    }
+
     fun toggleDarkMode() {
         val next = !_uiState.value.isDarkMode
         sessionManager.setDarkMode(next)
@@ -176,6 +189,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                             loadStudentDashboard()
                             loadMaintenancesAndIncidents()
                             loadMyReports()
+                            loadItAnnouncements()
                         }
                         return@launch
                     } else {
@@ -257,6 +271,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         loadStudentDashboard()
                         loadMaintenancesAndIncidents()
                         loadMyReports()
+                        loadItAnnouncements()
                     }
                 } else {
                     val err = ApiClient.parseError(res)
@@ -704,6 +719,19 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             loadStudentDashboard()
             loadMaintenancesAndIncidents()
             loadMyReports()
+            loadItAnnouncements()
+        }
+    }
+
+    fun loadItAnnouncements() {
+        viewModelScope.launch {
+            try {
+                val res = api.getItAnnouncements()
+                if (res.isSuccessful && res.body()?.success == true) {
+                    _uiState.update { it.copy(itAnnouncements = res.body()?.announcements.orEmpty()) }
+                }
+            } catch (_: Exception) {
+            }
         }
     }
 

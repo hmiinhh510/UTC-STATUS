@@ -67,6 +67,9 @@ interface UthApiService {
         @Query("status") status: String = "all"
     ): Response<MyReportsResponse>
 
+    @GET("api/it_channel.php")
+    suspend fun getItAnnouncements(): Response<ItChannelResponse>
+
     @POST("api/subscribe.php")
     suspend fun subscribe(
         @Body body: SubscribeRequest

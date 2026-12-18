@@ -359,3 +359,25 @@ data class MyReportsResponse(
     val reports: List<MyReportDto> = emptyList(),
     val error: String? = null
 )
+
+data class ItAnnouncementDto(
+    val id: Int = 0,
+    @SerializedName("source_channel") val sourceChannel: String = "",
+    @SerializedName("source_name") val sourceName: String = "Bộ phận CNTT UTH",
+    val category: String = "notice",
+    @SerializedName("category_label") val categoryLabel: String = "Thông báo CNTT",
+    val priority: String = "normal",
+    @SerializedName("priority_label") val priorityLabel: String = "Bình thường",
+    val level: String = "info",
+    @SerializedName("service_name") val serviceName: String = "Hệ thống chung",
+    val title: String = "",
+    val content: String = "",
+    @SerializedName("created_at") val createdAt: String = "",
+    @SerializedName("created_at_fmt") val createdAtFmt: String = ""
+)
+
+data class ItChannelResponse(
+    val success: Boolean = false,
+    val announcements: List<ItAnnouncementDto> = emptyList(),
+    val error: String? = null
+)

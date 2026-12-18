@@ -897,6 +897,68 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         header('Location: login.php?tab=forgot');
         exit;
     }
+
+    // Fallback: Sinh viên mất quyền truy cập email gửi yêu cầu Admin CNTT cấp lại mật khẩu thủ công
+    if ($action === 'manual_reset_request') {
+        $username = trim((string) ($_POST['username'] ?? ''));
+        $contactEmail = trim((string) ($_POST['contact_email'] ?? ''));
+        $reason = trim((string) ($_POST['reason'] ?? ''));
+
+        if ($username === '' || $contactEmail === '' || !filter_var($contactEmail, FILTER_VALIDATE_EMAIL)) {
+            setFlash('danger', 'Vui lòng nhập đầy đủ Tên đăng nhập / MSSV và Email liên hệ hợp lệ để gửi yêu cầu CNTT.');
+            header('Location: login.php?tab=forgot');
+            exit;
+        }
+
+        try {
+            $uStmt = $pdo->prepare(
+                "SELECT id, username, full_name, role, status
+                 FROM users
+                 WHERE username = :u AND status = 'active'
+                 LIMIT 1"
+            );
+            $uStmt->execute([':u' => $username]);
+            $uRow = $uStmt->fetch(PDO::FETCH_ASSOC);
+
+            if (!$uRow || ($uRow['role'] ?? '') === 'admin') {
+                setFlash('danger', 'Không tìm thấy tài khoản sinh viên hợp lệ với Tên đăng nhập / MSSV đã nhập.');
+                header('Location: login.php?tab=forgot');
+                exit;
+            }
+
+            $uid = (int) $uRow['id'];
+            $dupStmt = $pdo->prepare("SELECT COUNT(*) FROM password_reset_requests WHERE user_id = :uid AND status = 'pending'");
+            $dupStmt->execute([':uid' => $uid]);
+            if ((int) $dupStmt->fetchColumn() > 0) {
+                setFlash('info', 'Tài khoản này đã có yêu cầu cấp lại mật khẩu đang chờ Bộ phận CNTT xử lý.');
+                header('Location: login.php?tab=forgot');
+                exit;
+            }
+
+            $note = $reason !== '' ? mb_substr($reason, 0, 240, 'UTF-8') : 'Sinh viên không truy cập được email nhận OTP';
+            $insReq = $pdo->prepare(
+                "INSERT INTO password_reset_requests (user_id, username, full_name, email, status, admin_note, created_at)
+                 VALUES (:uid, :uname, :fn, :em, 'pending', :note, NOW())"
+            );
+            $insReq->execute([
+                ':uid'   => $uid,
+                ':uname' => (string) $uRow['username'],
+                ':fn'    => (string) ($uRow['full_name'] ?: $uRow['username']),
+                ':em'    => $contactEmail,
+                ':note'  => $note,
+            ]);
+
+            logAuthAction($pdo, $uid, (string) $uRow['username'], 'manual_reset_requested', "Gửi yêu cầu CNTT cấp lại mật khẩu thủ công tới {$contactEmail}");
+            setFlash('success', 'Đã gửi yêu cầu cấp lại mật khẩu tới Quản trị viên CNTT. Sau khi xác minh, mật khẩu tạm sẽ được cấp và gửi qua email liên hệ mới của bạn.');
+            header('Location: login.php?tab=login');
+            exit;
+        } catch (Throwable $e) {
+            error_log('[Manual Reset Request Error] ' . $e->getMessage());
+            setFlash('danger', 'Không thể gửi yêu cầu cấp lại mật khẩu lúc này.');
+            header('Location: login.php?tab=forgot');
+            exit;
+        }
+    }
 }
 
 $flash = $_SESSION['flash'] ?? null;
@@ -1941,6 +2003,11 @@ $incStatusLabels = [
               Đăng ký tài khoản Sinh viên
             </a>
           </div>
+          <div class="text-center mt-2">
+            <a href="../download_app.php" id="btnLoginDownloadApp" class="btn btn-sm btn-outline-success fw-700 w-100 rounded-pill">
+              <i class="fa-solid fa-mobile-screen-button me-1"></i>Tải ứng dụng Mobile (Android &amp; iOS)
+            </a>
+          </div>
         </form>
       </div>
 
@@ -2346,6 +2413,38 @@ $incStatusLabels = [
               </a>
             </div>
           </form>
+
+          <!-- Fallback: Không nhận được OTP / Mất email -> Gửi yêu cầu Quản trị viên CNTT cấp lại mật khẩu -->
+          <div class="mt-3 pt-3 border-top">
+            <button type="button" class="btn btn-sm btn-outline-secondary w-100 fw-600"
+                    data-bs-toggle="collapse" data-bs-target="#collapseManualResetRequest" aria-expanded="false">
+              <i class="fa-solid fa-headset me-1"></i>Không vào được Email nhận OTP? Nhờ CNTT cấp lại mật khẩu
+            </button>
+            <div class="collapse mt-2" id="collapseManualResetRequest">
+              <form method="POST" action="login.php?tab=forgot" class="p-3 rounded-3 border bg-light-subtle" novalidate>
+                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>" />
+                <input type="hidden" name="action" value="manual_reset_request" />
+                <div class="small text-muted mb-2">
+                  Dành cho sinh viên mất quyền truy cập email cũ. Quản trị viên CNTT sẽ đối chiếu thông tin và cấp mật khẩu mới gửi vào email liên hệ bên dưới.
+                </div>
+                <div class="mb-2">
+                  <label for="manual_reset_username" class="form-label small fw-600 mb-1">MSSV / Tên đăng nhập <span class="text-danger">*</span></label>
+                  <input type="text" id="manual_reset_username" name="username" class="form-control form-control-sm" placeholder="VD: 2251120123" required />
+                </div>
+                <div class="mb-2">
+                  <label for="manual_reset_email" class="form-label small fw-600 mb-1">Email liên hệ nhận mật khẩu mới <span class="text-danger">*</span></label>
+                  <input type="email" id="manual_reset_email" name="contact_email" class="form-control form-control-sm" placeholder="VD: gmailcanhan@gmail.com" required />
+                </div>
+                <div class="mb-2">
+                  <label for="manual_reset_reason" class="form-label small fw-600 mb-1">Lý do hỗ trợ (tùy chọn)</label>
+                  <input type="text" id="manual_reset_reason" name="reason" class="form-control form-control-sm" placeholder="VD: Quên mật khẩu email trường, đổi máy..." />
+                </div>
+                <button type="submit" class="btn btn-sm btn-warning fw-700 w-100 text-dark">
+                  <i class="fa-solid fa-paper-plane me-1"></i>Gửi Yêu Cầu CNTT Cấp Lại Mật Khẩu
+                </button>
+              </form>
+            </div>
+          </div>
         <?php endif; ?>
       </div>
 

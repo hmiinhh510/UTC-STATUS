@@ -220,6 +220,13 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
       }
     }
 
+    function openDownloadAppModal() {
+      var modalEl = document.getElementById('modalDownloadApp');
+      if (modalEl && window.bootstrap && bootstrap.Modal) {
+        bootstrap.Modal.getOrCreateInstance(modalEl).show();
+      }
+    }
+
     (function() {
       var saved = 'light';
       try { saved = localStorage.getItem('utc_theme') || 'light'; } catch (e) {}
@@ -358,6 +365,18 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
           <span id="sidebarBadge-my-reports" class="uth-nav-badge d-none">0</span>
         </button>
 
+        <button type="button" class="uth-nav-item" data-feature-id="download-app"
+          onclick="handleSidebarFeature('download-app', this)">
+          <span class="uth-nav-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect>
+              <line x1="12" y1="18" x2="12.01" y2="18"></line>
+            </svg>
+            <span>Tải ứng dụng</span>
+          </span>
+          <span class="uth-nav-badge">App</span>
+        </button>
+
         <?php if ($adminRole === 'admin'): ?>
         <button type="button" class="uth-nav-item" data-feature-id="admin-commander"
           onclick="handleSidebarFeature('admin-commander', this)">
@@ -448,6 +467,13 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
             <i id="iconThemeToggle" class="fa-regular fa-moon"></i>
           </button>
 
+          <!-- Tải App Android & iOS Quick Button -->
+          <button type="button" id="btnNavDownloadApp" class="btn btn-sm btn-outline-teal fw-700 d-inline-flex align-items-center gap-1 rounded-pill px-2 px-sm-3"
+                  title="Tải ứng dụng Android &amp; iOS" aria-label="Tải ứng dụng Mobile">
+            <i class="fa-solid fa-mobile-screen-button"></i>
+            <span class="d-none d-sm-inline">Tải App</span>
+          </button>
+
           <!-- Notification Bell -->
           <button type="button" id="btnNavBell" class="uth-icon-btn" title="Trung tâm thông báo" aria-label="Trung tâm thông báo">
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
@@ -487,6 +513,11 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
                 </button>
               </li>
               <li>
+                <button type="button" class="dropdown-item py-2" onclick="openDownloadAppModal()">
+                  <i class="fa-solid fa-mobile-screen-button me-2 text-teal"></i>Tải App Mobile (Android &amp; iOS)
+                </button>
+              </li>
+              <li>
                 <button type="button" class="dropdown-item py-2" onclick="openSubscribeModal()">
                   <i class="fa-regular fa-envelope me-2 text-success"></i>Đăng ký tự động nhận thông báo
                 </button>
@@ -504,18 +535,18 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
 
       <!-- MAIN WORKSPACE -->
       <main class="uth-workspace">
-        <!-- Mobile / PWA Install Banner (chỉ hiện khi trình duyệt hỗ trợ cài app) -->
-        <div id="uthPwaInstallBar" class="uth-pwa-banner d-none" role="region" aria-label="Cài đặt ứng dụng UTH STATUS">
+        <!-- Mobile / App Download Banner (hiện trên điện thoại Android & iOS) -->
+        <div id="uthPwaInstallBar" class="uth-pwa-banner d-none" role="region" aria-label="Tải ứng dụng UTH STATUS Android và iOS">
           <div class="d-flex align-items-center gap-2 min-w-0">
             <img src="assets/img/icons/icon-192.png" alt="UTH STATUS" class="uth-pwa-banner-icon" />
             <div class="min-w-0">
-              <div class="uth-pwa-banner-title">Cài đặt UTH STATUS lên điện thoại</div>
-              <div class="uth-pwa-banner-sub">Mở nhanh 1 chạm như ứng dụng di động</div>
+              <div class="uth-pwa-banner-title">Tải ứng dụng UTH STATUS (Android &amp; iOS)</div>
+              <div id="uthPwaBannerSub" class="uth-pwa-banner-sub">Cài APK Android hoặc mở toàn màn hình trên iPhone</div>
             </div>
           </div>
           <div class="d-flex align-items-center gap-2 flex-shrink-0">
-            <button type="button" id="btnPwaInstallNow" class="btn btn-sm btn-teal px-3">Cài App</button>
-            <button type="button" id="btnPwaInstallDismiss" class="btn btn-sm btn-outline-secondary" aria-label="Đóng gợi ý cài ứng dụng">
+            <button type="button" id="btnPwaInstallNow" class="btn btn-sm btn-teal px-3">Tải App</button>
+            <button type="button" id="btnPwaInstallDismiss" class="btn btn-sm btn-outline-secondary" aria-label="Đóng gợi ý tải ứng dụng">
               <i class="fa-solid fa-xmark"></i>
             </button>
           </div>
@@ -743,6 +774,20 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
             </div>
           </div>
 
+        </section>
+
+        <!-- Kênh Thông Báo Từ Bộ Phận CNTT Nhà Trường -->
+        <section id="itChannelFeedSection" class="uth-panel-card mt-3 d-none" aria-label="Thông báo từ Bộ phận CNTT">
+          <div class="uth-panel-header">
+            <div>
+              <h2 class="uth-panel-title">
+                <i class="fa-solid fa-tower-broadcast text-success me-2"></i><span>Thông báo từ Bộ phận CNTT</span>
+              </h2>
+              <div class="uth-panel-subtitle">Bản tin tiếp nhận trực tiếp từ Trung tâm CNTT Đại học GTVT TP.HCM</div>
+            </div>
+            <span id="itChannelCountBadge" class="uth-status-pill is-operational">0 bản tin</span>
+          </div>
+          <div id="itChannelFeedList" class="d-flex flex-column gap-2"></div>
         </section>
 
       </main>
@@ -1260,6 +1305,65 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
     </div>
   </div>
 
+  <!-- 9D. Modal: Trung Tâm Tải Ứng Dụng Mobile (Android & iOS) -->
+  <div class="modal fade" id="modalDownloadApp" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+      <div class="modal-content utc-modal">
+        <div class="modal-header">
+          <div>
+            <h5 class="modal-title fw-700 mb-0">
+              <i class="fa-solid fa-mobile-screen-button me-2" style="color:var(--teal-primary)"></i>Tải Ứng Dụng UTH STATUS (Android &amp; iOS)
+            </h5>
+            <div class="small text-muted">Sử dụng mượt mà trên cả điện thoại Android và iPhone / iPad</div>
+          </div>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+        </div>
+        <div class="modal-body p-4">
+          <div class="row g-3">
+            <div class="col-md-6">
+              <div class="p-3 rounded-3 border h-100 d-flex flex-column justify-content-between">
+                <div>
+                  <div class="d-flex align-items-center gap-2 mb-2">
+                    <i class="fa-brands fa-android fs-4 text-success"></i>
+                    <h6 class="fw-700 mb-0">Android (APK Native v3.2)</h6>
+                  </div>
+                  <p class="small text-muted mb-3">Cài đặt trực tiếp file APK gốc với lưu mật khẩu, thông báo CNTT, lịch sử báo sự cố &amp; AI Agent.</p>
+                </div>
+                <div class="d-grid gap-2">
+                  <a href="download_app.php?download=android" class="btn btn-teal btn-sm fw-700 py-2">
+                    <i class="fa-solid fa-download me-1"></i>Tải APK Android (.apk)
+                  </a>
+                  <button type="button" id="btnModalPwaInstall" class="btn btn-outline-success btn-sm fw-600 d-none">
+                    <i class="fa-solid fa-bolt me-1"></i>Cài nhanh từ trình duyệt
+                  </button>
+                </div>
+              </div>
+            </div>
+            <div class="col-md-6">
+              <div class="p-3 rounded-3 border h-100 d-flex flex-column justify-content-between">
+                <div>
+                  <div class="d-flex align-items-center gap-2 mb-2">
+                    <i class="fa-brands fa-apple fs-4"></i>
+                    <h6 class="fw-700 mb-0">iPhone / iPad (iOS)</h6>
+                  </div>
+                  <p class="small text-muted mb-2">Tải hồ sơ WebClip hoặc mở bằng <strong>Safari</strong> &rarr; <strong>Chia sẻ</strong> &rarr; <strong>Thêm vào Màn hình chính</strong>.</p>
+                </div>
+                <div class="d-grid gap-2">
+                  <a href="download_app.php?download=ios_profile" class="btn btn-dark btn-sm fw-700 py-2">
+                    <i class="fa-brands fa-apple me-1"></i>Tải Hồ Sơ iOS (.mobileconfig)
+                  </a>
+                  <a href="download_app.php" class="btn btn-outline-secondary btn-sm fw-600">
+                    <i class="fa-solid fa-book-open me-1"></i>Mở trang hướng dẫn chi tiết
+                  </a>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- 10. Modal: Incident Commander (Trung tâm chỉ huy sự cố) -->
   <div class="modal fade" id="modalCommander" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered">
@@ -1350,6 +1454,10 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
           <a class="nav-link text-dark" href="#" onclick="openMyReportsModal(); return false;"><i
               class="fa-solid fa-clipboard-list me-2 text-success"></i>Báo cáo đã gửi</a>
         </li>
+        <li class="nav-item">
+          <a class="nav-link text-dark" href="download_app.php"><i
+              class="fa-solid fa-mobile-screen-button me-2 text-primary"></i>Tải App (Android &amp; iOS)</a>
+        </li>
         <?php if ($adminRole === 'admin'): ?>
         <li class="nav-item">
           <a class="nav-link text-dark" href="admin/index.php"><i class="fa-solid fa-gauge-high me-2 text-primary"></i>Trang Quản trị Hệ thống</a>
@@ -1380,7 +1488,7 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
   <!-- Bootstrap 5 Bundle JS -->
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <!-- Application JS -->
-  <script src="assets/js/app.js?v=4.3"></script>
+  <script src="assets/js/app.js?v=4.4"></script>
   <!-- AI Assistant Chatbot JS -->
   <script src="assets/js/ai_chat.js?v=3.0"></script>
   <script>

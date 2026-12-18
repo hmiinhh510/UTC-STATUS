@@ -11,6 +11,7 @@ require_once __DIR__ . '/auth_guard.php';
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../config/incident_media.php';
 require_once __DIR__ . '/../config/account_expiry.php';
+require_once __DIR__ . '/../config/it_channel.php';
 
 header('Content-Type: application/json; charset=UTF-8');
 header('Access-Control-Allow-Origin: *');
@@ -301,6 +302,38 @@ try {
                 'action'     => 'openMyReportsModal',
                 'action_lbl' => 'Xem báo cáo',
             ];
+        }
+
+        // 4. Thông báo đã phát hành từ Bộ phận CNTT (Kênh Inbound)
+        if (ensureItChannelAnnouncementsTable($pdo)) {
+            $itStmt = $pdo->query(
+                "SELECT a.id, a.source_name, a.category, a.priority, a.title, a.content, a.created_at, a.updated_at,
+                        COALESCE(s.name, '') AS service_name
+                 FROM it_channel_announcements a
+                 LEFT JOIN services s ON s.id = a.service_id
+                 WHERE a.status = 'published' AND a.published_to_students = 1
+                 ORDER BY a.created_at DESC, a.id DESC
+                 LIMIT 10"
+            );
+            if ($itStmt) {
+                foreach ($itStmt->fetchAll(PDO::FETCH_ASSOC) as $itRow) {
+                    $meta = mapItAnnouncementMeta(array_merge($itRow, ['status' => 'published']));
+                    $tsRaw = (string) ($itRow['updated_at'] ?: $itRow['created_at']);
+                    $svcPrefix = trim((string) ($itRow['service_name'] ?? '')) !== '' ? '[' . $itRow['service_name'] . '] ' : '';
+                    $notifications[] = [
+                        'id'         => 'itc_' . (int) $itRow['id'] . '_' . md5((string) $itRow['title'] . '|' . (string) $itRow['content']),
+                        'category'   => 'it_channel',
+                        'title'      => '[Bộ phận CNTT] ' . (string) $itRow['title'],
+                        'message'    => $svcPrefix . (string) $itRow['content'],
+                        'level'      => $meta['level'],
+                        'timestamp'  => $tsRaw,
+                        'time_fmt'   => $tsRaw !== '' ? date('H:i d/m', strtotime($tsRaw)) : '',
+                        'ts_sort'    => $tsRaw !== '' ? strtotime($tsRaw) : 0,
+                        'action'     => 'scrollToItChannelFeed',
+                        'action_lbl' => 'Xem tin CNTT',
+                    ];
+                }
+            }
         }
 
         usort($notifications, static fn(array $a, array $b): int => ($b['ts_sort'] ?? 0) <=> ($a['ts_sort'] ?? 0));

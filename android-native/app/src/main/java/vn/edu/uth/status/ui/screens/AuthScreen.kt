@@ -1,6 +1,7 @@
 package vn.edu.uth.status.ui.screens
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -36,6 +37,7 @@ private enum class AuthTab(val label: String) {
 fun AuthScreen(
     uiState: AppUiState,
     onLogin: (String, String, Boolean) -> Unit,
+    onClearSavedCredentials: () -> Unit,
     onRequestRegisterOtp: (String, String, String, String) -> Unit,
     onVerifyRegisterOtp: (String) -> Unit,
     onCancelRegisterOtp: () -> Unit,
@@ -195,7 +197,9 @@ fun AuthScreen(
                                 modifier = Modifier.fillMaxWidth()
                             )
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { rememberCredentials = !rememberCredentials },
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Checkbox(
@@ -205,8 +209,33 @@ fun AuthScreen(
                                 Text(
                                     text = "Lưu tài khoản & mật khẩu (tự động điền)",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f)
                                 )
+                            }
+                            if (uiState.rememberCredentials && uiState.savedAccount.isNotBlank()) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "Đã tự động điền thông tin đã lưu",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    TextButton(
+                                        onClick = {
+                                            loginAccount = ""
+                                            loginPassword = ""
+                                            rememberCredentials = false
+                                            onClearSavedCredentials()
+                                        },
+                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                                    ) {
+                                        Text("Xóa đã lưu", style = MaterialTheme.typography.labelSmall)
+                                    }
+                                }
                             }
                             Button(
                                 onClick = { onLogin(loginAccount, loginPassword, rememberCredentials) },

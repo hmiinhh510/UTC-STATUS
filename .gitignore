@@ -18,6 +18,7 @@ mobile/android/app/build/
 mobile/android/capacitor-cordova-android-plugins/build/
 mobile/android/local.properties
 *.apk
+!downloads/UTH-STATUS-native.apk
 
 # Native Android Kotlin build artifacts
 android-native/.gradle/

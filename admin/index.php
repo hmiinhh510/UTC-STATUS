@@ -36,11 +36,13 @@ require_once __DIR__ . '/../config/smtp_mailer.php';
 require_once __DIR__ . '/../config/maintenance_lock.php';
 require_once __DIR__ . '/../config/account_expiry.php';
 require_once __DIR__ . '/../config/incident_media.php';
+require_once __DIR__ . '/../config/it_channel.php';
 
 $pdo = Database::getInstance();
 $pdo->exec("SET NAMES utf8mb4");
 ensureUsersExpiryColumn($pdo);
 ensureIncidentReportScreenshotColumn($pdo);
+ensureItChannelAnnouncementsTable($pdo);
 purgeExpiredStudentAccounts($pdo);
 
 $adminId   = (int) $_SESSION['admin_id'];
@@ -1274,6 +1276,56 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 }
                 break;
 
+            // ── KÊNH NHẬN THÔNG BÁO TỪ BỘ PHẬN CNTT ─────────────
+            case 'it_channel_test_ingest':
+                $ingestRes = ingestItChannelAnnouncement($pdo, [
+                    'source_channel' => trim((string) ($_POST['source_channel'] ?? 'it_portal')),
+                    'source_name'    => trim((string) ($_POST['source_name'] ?? 'Trung tâm CNTT UTH')),
+                    'category'       => trim((string) ($_POST['category'] ?? 'notice')),
+                    'priority'       => trim((string) ($_POST['priority'] ?? 'normal')),
+                    'service_id'     => !empty($_POST['service_id']) ? (int) $_POST['service_id'] : null,
+                    'title'          => trim((string) ($_POST['title'] ?? '')),
+                    'content'        => trim((string) ($_POST['content'] ?? '')),
+                    'auto_publish'   => !empty($_POST['auto_publish']),
+                ], $adminId, $adminName);
+                if ($ingestRes['ok']) {
+                    $stMsg = !empty($ingestRes['published_to_students'])
+                        ? 'và đã tự động phát hành tới Cổng Sinh viên + Trung tâm thông báo'
+                        : 'ở trạng thái Mới nhận (chờ duyệt)';
+                    setFlash('success', "Đã tiếp nhận thông báo [#{$ingestRes['id']}] từ Bộ phận CNTT {$stMsg}.");
+                } else {
+                    setFlash('danger', $ingestRes['error'] ?? 'Không thể tiếp nhận thông báo CNTT.');
+                }
+                break;
+
+            case 'it_channel_update_status':
+                $aid = (int) ($_POST['announcement_id'] ?? 0);
+                $st  = trim((string) ($_POST['status'] ?? ''));
+                if ($aid > 0 && $st === 'delete') {
+                    $pdo->prepare('DELETE FROM it_channel_announcements WHERE id = :id')->execute([':id' => $aid]);
+                    logAction($pdo, $adminId, $adminName, 'it_channel_delete', 'it_channel', $aid, "Xóa thông báo Bộ phận CNTT #{$aid}");
+                    setFlash('success', "Đã xóa thông báo Bộ phận CNTT #{$aid}.");
+                } elseif ($aid > 0 && in_array($st, ['new', 'published', 'archived'], true)) {
+                    $pub = $st === 'published' ? 1 : 0;
+                    $pdo->prepare('UPDATE it_channel_announcements SET status = :st, published_to_students = :pub, processed_by = :pby, updated_at = NOW() WHERE id = :id')
+                        ->execute([':st' => $st, ':pub' => $pub, ':pby' => $adminId, ':id' => $aid]);
+                    logAction($pdo, $adminId, $adminName, 'it_channel_status', 'it_channel', $aid, "Cập nhật thông báo Bộ phận CNTT #{$aid} -> {$st}");
+                    setFlash('success', $st === 'published' ? "Đã phát hành thông báo #{$aid} tới Sinh viên." : "Đã cập nhật trạng thái thông báo #{$aid}.");
+                }
+                break;
+
+            case 'it_channel_save_config':
+                $curCfg = getItChannelConfig($pdo);
+                $newCfg = [
+                    'enabled'              => !empty($_POST['enabled']),
+                    'auto_publish_trusted' => !empty($_POST['auto_publish_trusted']),
+                    'webhook_key'          => !empty($_POST['regenerate_key']) ? bin2hex(random_bytes(16)) : $curCfg['webhook_key'],
+                ];
+                saveItChannelConfig($pdo, $newCfg, $adminId);
+                logAction($pdo, $adminId, $adminName, 'it_channel_config', 'it_channel', null, !empty($_POST['regenerate_key']) ? 'Tạo lại khóa bí mật Webhook Kênh CNTT' : 'Cập nhật cấu hình Kênh tiếp nhận tin CNTT');
+                setFlash('success', !empty($_POST['regenerate_key']) ? 'Đã tạo lại khóa xác thực X-IT-Channel-Key mới.' : 'Đã lưu cấu hình Kênh tiếp nhận tin Bộ phận CNTT.');
+                break;
+
             // ── CẬP NHẬT TRẠNG THÁI SỰ CỐ THEO HÀNG ĐỢI FIFO ─────────────────
             case 'update_fifo_incident':
                 $reportId  = (int) ($_POST['report_id'] ?? 0);
@@ -1568,6 +1620,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         $targetHash = '#tab-groups';
     } elseif (in_array($action, ['update_fifo_incident', 'delete_fifo_incident'], true)) {
         $targetHash = '#tab-fifo-incidents';
+    } elseif (in_array($action, ['it_channel_test_ingest', 'it_channel_update_status', 'it_channel_save_config'], true)) {
+        $targetHash = '#tab-it-channel';
     } elseif ($action === 'save_ai_settings') {
         $targetHash = '#tab-ai-assistant';
     }
@@ -1779,6 +1833,24 @@ for ($i = 2; $i >= 0; $i--) {
     ];
 }
 
+// Kênh tiếp nhận thông báo từ Bộ phận CNTT
+$itChannelConfig = getItChannelConfig($pdo);
+$itChannelItems = [];
+$itChannelNewCount = 0;
+try {
+    $itChannelItems = $pdo->query(
+        'SELECT a.*, COALESCE(s.name, "Hệ thống chung") AS service_name
+         FROM it_channel_announcements a
+         LEFT JOIN services s ON s.id = a.service_id
+         ORDER BY (a.status = "new") DESC, a.created_at DESC, a.id DESC
+         LIMIT 60'
+    )->fetchAll(PDO::FETCH_ASSOC);
+    $itChannelNewCount = count(array_filter($itChannelItems, fn($x) => ($x['status'] ?? '') === 'new'));
+} catch (Throwable $e) {
+    error_log('[Admin IT Channel Fetch Error] ' . $e->getMessage());
+}
+$itChannelEndpointUrl = rtrim(detectAppBaseUrl(), '/') . '/api/it_channel.php';
+
 // ── 6. Fetch FIFO Incident Reports (Thứ tự ưu tiên báo trước xử lý trước) ─────
 $fifoIncidentsStmt = $pdo->query('
     SELECT ir.*, COALESCE(s.name, "Hệ thống chung") AS service_name, COALESCE(s.icon, "fa-server") AS service_icon
@@ -1887,6 +1959,17 @@ $aiSettings = loadAiSettings();
               </span>
               <?php if ($pendingFifoCount > 0): ?>
                 <span class="admin-nav-count is-alert" title="Có <?= $pendingFifoCount ?> sự cố đang chờ xử lý"><?= $pendingFifoCount ?></span>
+              <?php endif; ?>
+            </button>
+          </li>
+          <li class="nav-item">
+            <button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-it-channel" type="button" title="Tự động tiếp nhận thông báo đẩy từ Bộ phận CNTT nhà trường">
+              <span class="d-flex align-items-center gap-2">
+                <i class="fa-solid fa-tower-broadcast"></i>
+                <span class="admin-nav-label">Kênh Tin CNTT</span>
+              </span>
+              <?php if ($itChannelNewCount > 0): ?>
+                <span class="admin-nav-count is-warn" title="Có <?= $itChannelNewCount ?> thông báo CNTT mới nhận"><?= $itChannelNewCount ?></span>
               <?php endif; ?>
             </button>
           </li>
@@ -4185,6 +4268,208 @@ $aiSettings = loadAiSettings();
               <div class="p-3 rounded border bg-light small font-monospace" id="adminAiTestResult" style="min-height:160px;max-height:260px;overflow-y:auto;white-space:pre-wrap;font-size:12px;line-height:1.5">
 Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đo thời gian xử lý thực tế...
               </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ========================================================
+           TAB 9: KÊNH TỰ ĐỘNG NHẬN THÔNG BÁO TỪ BỘ PHẬN CNTT
+      ======================================================== -->
+      <div class="tab-pane fade" id="tab-it-channel">
+        <div class="utc-card p-4 mb-4">
+          <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+            <div>
+              <h5 class="fw-800 mb-0" style="color:var(--teal-primary)">
+                <i class="fa-solid fa-tower-broadcast me-2"></i>Kênh Tiếp Nhận Thông Báo Từ Bộ Phận CNTT
+              </h5>
+              <p class="text-muted small mb-0">
+                Tiếp nhận bản tin vận hành tự động từ hệ thống giám sát / phòng CNTT (tương tự luồng tiếp nhận báo cáo SV nhưng theo chiều Bộ phận CNTT gửi về hệ thống).
+              </p>
+            </div>
+            <button type="button" class="btn btn-sm btn-primary fw-600" data-bs-toggle="modal" data-bs-target="#modalItChannelIngest"
+                    style="background-color:var(--teal-primary);border-color:var(--teal-primary)">
+              <i class="fa-solid fa-paper-plane me-1"></i>Nhận / Gửi Tin CNTT Mới
+            </button>
+          </div>
+
+          <div class="p-3 rounded-3 border bg-body-tertiary mb-3">
+            <div class="row g-3 align-items-center">
+              <div class="col-lg-7">
+                <div class="small fw-700 mb-1"><i class="fa-solid fa-plug-circle-check text-success me-1"></i>Endpoint Webhook Inbound (HTTP POST JSON)</div>
+                <div class="input-group input-group-sm mb-2">
+                  <input type="text" id="itChannelEndpointInput" class="form-control font-monospace" value="<?= htmlspecialchars($itChannelEndpointUrl) ?>" readonly />
+                  <button class="btn btn-outline-secondary" type="button" onclick="navigator.clipboard?.writeText(document.getElementById('itChannelEndpointInput').value); this.textContent='Đã chép!';">Copy URL</button>
+                </div>
+                <div class="small fw-700 mb-1">Header xác thực: <code>X-IT-Channel-Key</code></div>
+                <div class="input-group input-group-sm">
+                  <input type="text" id="itChannelKeyInput" class="form-control font-monospace" value="<?= htmlspecialchars((string) ($itChannelConfig['webhook_key'] ?? '')) ?>" readonly />
+                  <button class="btn btn-outline-secondary" type="button" onclick="navigator.clipboard?.writeText(document.getElementById('itChannelKeyInput').value); this.textContent='Đã chép!';">Copy Key</button>
+                </div>
+              </div>
+              <div class="col-lg-5">
+                <form method="POST" action="index.php" class="d-flex flex-column gap-2">
+                  <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>" />
+                  <input type="hidden" name="action" value="it_channel_save_config" />
+                  <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" id="chkItEnabled" name="enabled" value="1" <?= !empty($itChannelConfig['enabled']) ? 'checked' : '' ?> />
+                    <label class="form-check-label small fw-600" for="chkItEnabled">Bật tự động nhận tin qua Webhook CNTT</label>
+                  </div>
+                  <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" id="chkItAutoPub" name="auto_publish_trusted" value="1" <?= !empty($itChannelConfig['auto_publish_trusted']) ? 'checked' : '' ?> />
+                    <label class="form-check-label small fw-600" for="chkItAutoPub">Tự động đăng ngay lên Cổng Sinh viên &amp; Chuông báo</label>
+                  </div>
+                  <div class="d-flex gap-2 flex-wrap mt-1">
+                    <button type="submit" class="btn btn-sm btn-outline-teal fw-600">Lưu cấu hình</button>
+                    <button type="submit" name="regenerate_key" value="1" class="btn btn-sm btn-outline-warning fw-600" onclick="return confirm('Tạo khóa Webhook mới sẽ vô hiệu khóa cũ. Tiếp tục?');">Đổi Key</button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          </div>
+
+          <div class="table-responsive admin-table border">
+            <table class="table align-middle mb-0 small">
+              <thead>
+                <tr>
+                  <th>ID &amp; Thời Gian</th>
+                  <th>Nguồn CNTT &amp; Loại Tin</th>
+                  <th>Tiêu Đề &amp; Nội Dung</th>
+                  <th>Trạng Thái</th>
+                  <th class="text-end">Thao Tác</th>
+                </tr>
+              </thead>
+              <tbody>
+                <?php if (empty($itChannelItems)): ?>
+                  <tr><td colspan="5" class="text-center py-4 text-muted">Chưa có thông báo nào được gửi từ Kênh Bộ phận CNTT.</td></tr>
+                <?php else: foreach ($itChannelItems as $it):
+                  $itMeta = mapItAnnouncementMeta($it);
+                ?>
+                  <tr>
+                    <td style="white-space:nowrap">
+                      <span class="fw-700 text-teal">#<?= (int) $it['id'] ?></span>
+                      <div class="text-muted" style="font-size:0.75rem"><?= date('H:i d/m/Y', strtotime((string) $it['created_at'])) ?></div>
+                    </td>
+                    <td>
+                      <div class="fw-700"><?= htmlspecialchars((string) $it['source_name']) ?></div>
+                      <div class="d-flex flex-wrap gap-1 mt-1">
+                        <span class="badge <?= $itMeta['category_badge'] ?>"><?= htmlspecialchars($itMeta['category_label']) ?></span>
+                        <span class="badge <?= $itMeta['priority_badge'] ?>"><?= htmlspecialchars($itMeta['priority_label']) ?></span>
+                      </div>
+                      <div class="text-muted mt-1" style="font-size:0.75rem"><?= htmlspecialchars((string) ($it['service_name'] ?? 'Hệ thống chung')) ?></div>
+                    </td>
+                    <td style="max-width:340px">
+                      <div class="fw-700 mb-1"><?= htmlspecialchars((string) $it['title']) ?></div>
+                      <div class="text-muted" style="font-size:0.82rem"><?= nl2br(htmlspecialchars((string) $it['content'])) ?></div>
+                    </td>
+                    <td>
+                      <span class="badge <?= $itMeta['status_badge'] ?>"><?= htmlspecialchars($itMeta['status_label']) ?></span>
+                    </td>
+                    <td class="text-end" style="white-space:nowrap">
+                      <?php if (($it['status'] ?? '') !== 'published'): ?>
+                        <form method="POST" action="index.php" class="d-inline">
+                          <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>" />
+                          <input type="hidden" name="action" value="it_channel_update_status" />
+                          <input type="hidden" name="announcement_id" value="<?= (int) $it['id'] ?>" />
+                          <input type="hidden" name="status" value="published" />
+                          <button type="submit" class="btn btn-xs btn-success" title="Duyệt và đăng lên Cổng Sinh viên"><i class="fa-solid fa-bullhorn me-1"></i>Đăng SV</button>
+                        </form>
+                      <?php endif; ?>
+                      <?php if (($it['status'] ?? '') !== 'archived'): ?>
+                        <form method="POST" action="index.php" class="d-inline">
+                          <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>" />
+                          <input type="hidden" name="action" value="it_channel_update_status" />
+                          <input type="hidden" name="announcement_id" value="<?= (int) $it['id'] ?>" />
+                          <input type="hidden" name="status" value="archived" />
+                          <button type="submit" class="btn btn-xs btn-outline-secondary" title="Lưu trữ và ẩn khỏi Sinh viên"><i class="fa-solid fa-box-archive"></i></button>
+                        </form>
+                      <?php endif; ?>
+                      <form method="POST" action="index.php" class="d-inline" onsubmit="return confirm('Xóa vĩnh viễn thông báo #<?= (int) $it['id'] ?>?');">
+                        <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>" />
+                        <input type="hidden" name="action" value="it_channel_update_status" />
+                        <input type="hidden" name="announcement_id" value="<?= (int) $it['id'] ?>" />
+                        <input type="hidden" name="status" value="delete" />
+                        <button type="submit" class="btn btn-xs btn-outline-danger" title="Xóa thông báo"><i class="fa-regular fa-trash-can"></i></button>
+                      </form>
+                    </td>
+                  </tr>
+                <?php endforeach; endif; ?>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Modal: Nhận / Giả lập gửi tin từ Bộ phận CNTT -->
+        <div class="modal fade" id="modalItChannelIngest" tabindex="-1" aria-hidden="true">
+          <div class="modal-dialog modal-lg modal-dialog-centered">
+            <div class="modal-content utc-modal">
+              <form method="POST" action="index.php">
+                <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>" />
+                <input type="hidden" name="action" value="it_channel_test_ingest" />
+                <div class="modal-header">
+                  <h5 class="modal-title fw-700" style="color:var(--teal-primary)">
+                    <i class="fa-solid fa-tower-broadcast me-2"></i>Tiếp Nhận Thông Báo Từ Bộ Phận CNTT
+                  </h5>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                  <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                      <label class="form-label small fw-600">Đơn vị / Kênh nguồn gửi tin</label>
+                      <input type="text" name="source_name" class="form-control" value="Trung tâm CNTT UTH (NOC)" required />
+                      <input type="hidden" name="source_channel" value="admin_dispatch" />
+                    </div>
+                    <div class="col-md-6">
+                      <label class="form-label small fw-600">Dịch vụ liên quan</label>
+                      <select name="service_id" class="form-select">
+                        <option value="">-- Toàn bộ hệ thống CNTT --</option>
+                        <?php foreach ($services as $s): ?>
+                          <option value="<?= (int) $s['id'] ?>"><?= htmlspecialchars($s['name']) ?></option>
+                        <?php endforeach; ?>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                      <label class="form-label small fw-600">Phân loại thông báo</label>
+                      <select name="category" class="form-select">
+                        <option value="notice">Thông báo chung từ CNTT</option>
+                        <option value="warning">Cảnh báo sớm</option>
+                        <option value="outage">Thông báo sự cố CNTT</option>
+                        <option value="maintenance">Thông báo bảo trì đột xuất</option>
+                        <option value="recovery">Thông báo đã khôi phục</option>
+                      </select>
+                    </div>
+                    <div class="col-md-6">
+                      <label class="form-label small fw-600">Mức độ ưu tiên</label>
+                      <select name="priority" class="form-select">
+                        <option value="low">Thấp</option>
+                        <option value="normal" selected>Bình thường</option>
+                        <option value="high">Cao</option>
+                        <option value="urgent">Khẩn cấp</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="mb-3">
+                    <label class="form-label small fw-600">Tiêu đề thông báo <span class="text-danger">*</span></label>
+                    <input type="text" name="title" class="form-control" placeholder="VD: Thông báo nâng cấp đường truyền Wi-Fi Khu A7 tối nay" required />
+                  </div>
+                  <div class="mb-3">
+                    <label class="form-label small fw-600">Nội dung chi tiết <span class="text-danger">*</span></label>
+                    <textarea name="content" class="form-control" rows="3" placeholder="Nội dung chi tiết gửi từ Bộ phận CNTT tới sinh viên và cán bộ..." required></textarea>
+                  </div>
+                  <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" id="chkModalItAutoPub" name="auto_publish" value="1" checked />
+                    <label class="form-check-label small fw-600" for="chkModalItAutoPub">Phát hành ngay lên Cổng Sinh viên &amp; App Mobile</label>
+                  </div>
+                </div>
+                <div class="modal-footer border-0">
+                  <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Đóng</button>
+                  <button type="submit" class="btn btn-primary fw-600" style="background-color:var(--teal-primary);border-color:var(--teal-primary)">
+                    <i class="fa-solid fa-paper-plane me-1"></i>Tiếp Nhận &amp; Phát Hành
+                  </button>
+                </div>
+              </form>
             </div>
           </div>
         </div>

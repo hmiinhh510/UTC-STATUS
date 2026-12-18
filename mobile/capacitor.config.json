@@ -12,6 +12,12 @@
     "allowMixedContent": false,
     "backgroundColor": "#0F6E66"
   },
+  "ios": {
+    "contentInset": "automatic",
+    "backgroundColor": "#0F6E66",
+    "scheme": "UTH STATUS",
+    "limitsNavigationsToAppBoundDomains": true
+  },
   "plugins": {
     "StatusBar": {
       "style": "LIGHT",

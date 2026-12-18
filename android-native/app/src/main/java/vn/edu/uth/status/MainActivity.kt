@@ -49,6 +49,7 @@ class MainActivity : ComponentActivity() {
                             AuthScreen(
                                 uiState = uiState,
                                 onLogin = { acc, pw, remember -> vm.login(acc, pw, remember) },
+                                onClearSavedCredentials = { vm.clearSavedCredentials() },
                                 onRequestRegisterOtp = { fn, un, em, pw -> vm.requestRegisterOtp(fn, un, em, pw) },
                                 onVerifyRegisterOtp = { otp -> vm.verifyRegisterOtp(otp) },
                                 onCancelRegisterOtp = { vm.cancelRegisterOtp() },

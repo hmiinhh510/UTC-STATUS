@@ -41,6 +41,7 @@ document.addEventListener('DOMContentLoaded', () => {
     'modalUserReport',
     'modalNotificationsCenter',
     'modalMyReports',
+    'modalDownloadApp',
     'modalCommander',
     'modalCreateIncidentQuick',
     'modalCreateMaintenanceQuick'
@@ -55,6 +56,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // Initial Data Load
   loadStatusData();
   refreshNotificationsAndMyReports();
+  loadItChannelAnnouncements();
 
   // Polling & Countdown
   startPolling();
@@ -69,6 +71,11 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('btnNavBell')?.addEventListener('click', (e) => {
     e.preventDefault();
     openNotificationsModal();
+  });
+
+  document.getElementById('btnNavDownloadApp')?.addEventListener('click', (e) => {
+    e.preventDefault();
+    openDownloadAppModal();
   });
 
   document.getElementById('cardIncidentAction')?.addEventListener('click', () => {
@@ -641,6 +648,21 @@ const STATUS_PAGE_FEATURES = [
     tooltip: 'Xem lại lịch sử các báo cáo sự cố đã gửi của bạn',
     actionRoute: '#my-reports',
     handler: 'openMyReportsModal'
+  },
+  {
+    id: 'download-app',
+    code: 'MOBILE_APP',
+    title: 'Mobile App',
+    subtitle: 'Tải ứng dụng',
+    description: 'Tải trực tiếp APK Android Native hoặc cài đặt hồ sơ / WebClip iOS lên màn hình chính điện thoại.',
+    icon: 'fa-mobile-screen-button',
+    iconColor: '#0d9488',
+    status: 'operational',
+    badgeColor: '#22c55e',
+    badgeText: '',
+    tooltip: 'Tải ứng dụng cho Android & iOS',
+    actionRoute: '#download-app',
+    handler: 'openDownloadAppModal'
   },
   {
     id: 'admin-commander',
@@ -2103,6 +2125,7 @@ function startPolling() {
   pollTimer = setInterval(async () => {
     await loadStatusData();
     await refreshNotificationsAndMyReports();
+    await loadItChannelAnnouncements();
     startCountdown();
   }, POLL_INTERVAL);
 }
@@ -2530,6 +2553,66 @@ window.openMyReportsModal = openMyReportsModal;
 window.loadMyReports = loadMyReports;
 window.setMyReportFilter = setMyReportFilter;
 
+function openDownloadAppModal() {
+  const modalEl = document.getElementById('modalDownloadApp');
+  if (modals['modalDownloadApp']) {
+    modals['modalDownloadApp'].show();
+  } else if (modalEl && window.bootstrap && bootstrap.Modal) {
+    bootstrap.Modal.getOrCreateInstance(modalEl).show();
+  } else {
+    window.location.href = 'download_app.php';
+  }
+}
+
+function scrollToItChannelFeed() {
+  const sec = document.getElementById('itChannelFeedSection');
+  if (sec && !sec.classList.contains('d-none')) {
+    sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+}
+
+async function loadItChannelAnnouncements() {
+  const sec = document.getElementById('itChannelFeedSection');
+  const list = document.getElementById('itChannelFeedList');
+  const badge = document.getElementById('itChannelCountBadge');
+  if (!sec || !list) return;
+
+  try {
+    const res = await fetch(`${API_BASE}/it_channel.php`);
+    if (!res.ok) return;
+    const json = await res.json();
+    const items = Array.isArray(json.announcements) ? json.announcements : [];
+
+    if (!items.length) {
+      sec.classList.add('d-none');
+      list.replaceChildren();
+      return;
+    }
+
+    sec.classList.remove('d-none');
+    if (badge) badge.textContent = `${items.length} bản tin`;
+
+    list.innerHTML = items.map((a) => `
+      <div class="p-3 rounded-3 border bg-body-tertiary">
+        <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-1">
+          <div class="d-flex align-items-center flex-wrap gap-2">
+            <span class="badge ${escHtml(a.category_badge || 'bg-primary-subtle text-primary')}">${escHtml(a.category_label || 'Thông báo CNTT')}</span>
+            <span class="badge ${escHtml(a.priority_badge || 'bg-info-subtle text-info-emphasis')}">${escHtml(a.priority_label || 'Bình thường')}</span>
+            <span class="small fw-600 text-muted">${escHtml(a.service_name || 'Hệ thống chung')}</span>
+          </div>
+          <span class="small text-muted"><i class="fa-regular fa-clock me-1"></i>${escHtml(a.created_at_fmt || a.created_at || '')}</span>
+        </div>
+        <h6 class="fw-700 mb-1">${escHtml(a.title || '')}</h6>
+        <div class="small text-muted mb-1">${escHtml(a.content || '')}</div>
+        <div class="text-muted" style="font-size:0.75rem"><i class="fa-solid fa-building-shield me-1 text-teal"></i>Nguồn: ${escHtml(a.source_name || 'Bộ phận CNTT UTH')}</div>
+      </div>`).join('');
+  } catch {}
+}
+
+window.openDownloadAppModal = openDownloadAppModal;
+window.scrollToItChannelFeed = scrollToItChannelFeed;
+window.loadItChannelAnnouncements = loadItChannelAnnouncements;
+
 (function initPwaMobileExperience() {
   let deferredInstallPrompt = null;
 
@@ -2544,17 +2627,52 @@ window.setMyReportFilter = setMyReportFilter;
 
     const bar = document.getElementById('uthPwaInstallBar');
     const installBtn = document.getElementById('btnPwaInstallNow');
+    const modalPwaBtn = document.getElementById('btnModalPwaInstall');
     const dismissBtn = document.getElementById('btnPwaInstallDismiss');
+    const bannerSub = document.getElementById('uthPwaBannerSub');
+    const ua = navigator.userAgent || '';
+    const isAndroid = /Android/i.test(ua);
+    const isIos = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const isMobileViewport = window.innerWidth <= 991 || isAndroid || isIos;
     const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
     const isCapacitor = !!window.Capacitor;
+    const isDismissed = (() => {
+      try { return localStorage.getItem('uth_pwa_dismissed') === '1'; } catch (err) { return false; }
+    })();
+
+    if (bannerSub) {
+      if (isAndroid) {
+        bannerSub.textContent = 'Tải trực tiếp APK Android Native hoặc cài đặt từ Chrome';
+      } else if (isIos) {
+        bannerSub.textContent = 'Cài đặt ứng dụng toàn màn hình cho iPhone / iPad (iOS)';
+      }
+    }
+
+    if (bar && isMobileViewport && !isStandalone && !isCapacitor && !isDismissed) {
+      bar.classList.remove('d-none');
+    }
 
     if (bar && installBtn && dismissBtn && !isStandalone && !isCapacitor) {
       installBtn.addEventListener('click', async () => {
+        if (isAndroid && !deferredInstallPrompt) {
+          openDownloadAppModal();
+          return;
+        }
+        if (deferredInstallPrompt) {
+          deferredInstallPrompt.prompt();
+          try { await deferredInstallPrompt.userChoice; } catch (e) {}
+          deferredInstallPrompt = null;
+          return;
+        }
+        openDownloadAppModal();
+      });
+
+      modalPwaBtn?.addEventListener('click', async () => {
         if (!deferredInstallPrompt) return;
         deferredInstallPrompt.prompt();
         try { await deferredInstallPrompt.userChoice; } catch (e) {}
         deferredInstallPrompt = null;
-        bar.classList.add('d-none');
+        modalPwaBtn.classList.add('d-none');
       });
 
       dismissBtn.addEventListener('click', () => {
@@ -2567,6 +2685,7 @@ window.setMyReportFilter = setMyReportFilter;
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
     deferredInstallPrompt = e;
+    document.getElementById('btnModalPwaInstall')?.classList.remove('d-none');
     const isDismissed = (() => {
       try { return localStorage.getItem('uth_pwa_dismissed') === '1'; } catch (err) { return false; }
     })();

@@ -61,7 +61,7 @@ class SessionManager(context: Context) {
             .putBoolean(KEY_REMEMBER_CREDS, true)
             .putString(KEY_SAVED_ACCOUNT, account)
             .putString(KEY_SAVED_PASSWORD, password)
-            .apply()
+            .commit()
     }
 
     fun clearRememberedCredentials() {
@@ -69,6 +69,6 @@ class SessionManager(context: Context) {
             .putBoolean(KEY_REMEMBER_CREDS, false)
             .remove(KEY_SAVED_ACCOUNT)
             .remove(KEY_SAVED_PASSWORD)
-            .apply()
+            .commit()
     }
 }

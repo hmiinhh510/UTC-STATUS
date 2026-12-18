@@ -34,6 +34,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import vn.edu.uth.status.R
+import vn.edu.uth.status.data.model.ItAnnouncementDto
 import vn.edu.uth.status.data.model.MyReportDto
 import vn.edu.uth.status.data.model.ServiceDto
 import vn.edu.uth.status.data.model.StatusResponse
@@ -104,6 +105,7 @@ fun StudentHomeScreen(
                     IconButton(onClick = {
                         viewModel.loadStudentDashboard()
                         viewModel.loadMaintenancesAndIncidents()
+                        viewModel.loadItAnnouncements()
                     }) {
                         Icon(Icons.Default.Refresh, contentDescription = "Làm mới")
                     }
@@ -131,6 +133,8 @@ fun StudentHomeScreen(
                                 viewModel.loadMaintenancesAndIncidents()
                             } else if (tab == StudentTab.REPORT) {
                                 viewModel.loadMyReports()
+                            } else if (tab == StudentTab.SUBSCRIBE) {
+                                viewModel.loadItAnnouncements()
                             }
                         },
                         icon = { Icon(icon, contentDescription = tab.label) },
@@ -1107,7 +1111,29 @@ private fun StudentSubscribeTab(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("Đăng Ký Nhận Thông Báo Tự Động", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text("Thông Báo Từ Bộ Phận CNTT", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        if (uiState.itAnnouncements.isEmpty()) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant
+            ) {
+                Text(
+                    "Hiện chưa có bản tin mới từ Bộ phận CNTT nhà trường.",
+                    modifier = Modifier.padding(14.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        } else {
+            uiState.itAnnouncements.take(10).forEach { ann ->
+                ItAnnouncementCardItem(ann)
+            }
+        }
+
+        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+
+        Text("Đăng Ký Nhận Thông Báo Tự Động", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Text(
             "Nhận email hoặc tin nhắn Slack ngay khi có sự cố hoặc lịch bảo trì mới từ Trung tâm CNTT UTH.",
             style = MaterialTheme.typography.bodySmall,
@@ -1142,6 +1168,47 @@ private fun StudentSubscribeTab(
             shape = RoundedCornerShape(12.dp)
         ) {
             Text("Đăng ký nhận thông báo", fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun ItAnnouncementCardItem(ann: ItAnnouncementDto) {
+    val accent = when (ann.level) {
+        "danger" -> statusColor("major_outage")
+        "warning" -> statusColor("maintenance")
+        "success" -> StatusGreen
+        else -> MaterialTheme.colorScheme.primary
+    }
+    ElevatedCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(color = accent.copy(alpha = 0.14f), shape = RoundedCornerShape(6.dp)) {
+                    Text(
+                        ann.categoryLabel,
+                        color = accent,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                    )
+                }
+                Text(
+                    ann.createdAtFmt.ifBlank { ann.createdAt },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Text(ann.title, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
+            Text(ann.content, style = MaterialTheme.typography.bodySmall)
+            Text(
+                "Nguồn: ${ann.sourceName} • ${ann.serviceName}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }

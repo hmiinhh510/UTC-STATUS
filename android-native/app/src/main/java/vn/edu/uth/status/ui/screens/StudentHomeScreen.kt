@@ -1,6 +1,8 @@
 package vn.edu.uth.status.ui.screens
 
+import android.graphics.BitmapFactory
 import android.net.Uri
+import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
@@ -23,6 +25,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -31,7 +34,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import vn.edu.uth.status.R
+import vn.edu.uth.status.data.model.MyReportDto
 import vn.edu.uth.status.data.model.ServiceDto
+import vn.edu.uth.status.data.model.StatusResponse
 import vn.edu.uth.status.data.model.UptimeDayDto
 import vn.edu.uth.status.data.model.UptimeResponse
 import vn.edu.uth.status.ui.theme.StatusGreen
@@ -55,8 +60,11 @@ fun StudentHomeScreen(
     viewModel: AppViewModel
 ) {
     var selectedTab by remember { mutableStateOf(StudentTab.STATUS) }
+    var maintenanceSubTab by remember { mutableStateOf(0) } // 0 = Sắp tới, 1 = Hoàn tất, 2 = Sự cố
     var searchQuery by remember { mutableStateOf("") }
     var showDetailSheet by remember { mutableStateOf(false) }
+    var showServicesKpiSheet by remember { mutableStateOf(false) }
+    var showUptimeKpiSheet by remember { mutableStateOf(false) }
 
     val user = uiState.currentUser
     val statusData = uiState.studentStatus
@@ -121,6 +129,8 @@ fun StudentHomeScreen(
                             selectedTab = tab
                             if (tab == StudentTab.MAINTENANCE) {
                                 viewModel.loadMaintenancesAndIncidents()
+                            } else if (tab == StudentTab.REPORT) {
+                                viewModel.loadMyReports()
                             }
                         },
                         icon = { Icon(icon, contentDescription = tab.label) },
@@ -142,12 +152,27 @@ fun StudentHomeScreen(
                             viewModel.loadServiceUptime(svc.id)
                             showDetailSheet = true
                         },
-                        onGoMaintenance = { selectedTab = StudentTab.MAINTENANCE }
+                        onGoServicesOverview = { showServicesKpiSheet = true },
+                        onGoUptimeOverview = { showUptimeKpiSheet = true },
+                        onGoIncidents = {
+                            maintenanceSubTab = 2
+                            viewModel.loadMaintenancesAndIncidents()
+                            selectedTab = StudentTab.MAINTENANCE
+                        },
+                        onGoMaintenance = {
+                            maintenanceSubTab = 0
+                            viewModel.loadMaintenancesAndIncidents()
+                            selectedTab = StudentTab.MAINTENANCE
+                        }
                     )
                 }
 
                 StudentTab.MAINTENANCE -> {
-                    StudentMaintenanceTab(uiState = uiState)
+                    StudentMaintenanceTab(
+                        uiState = uiState,
+                        initialSubTab = maintenanceSubTab,
+                        onSubTabChange = { maintenanceSubTab = it }
+                    )
                 }
 
                 StudentTab.REPORT -> {
@@ -187,6 +212,40 @@ fun StudentHomeScreen(
                     )
                 }
             }
+
+            if (showServicesKpiSheet && statusData != null) {
+                val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+                ModalBottomSheet(
+                    sheetState = sheetState,
+                    onDismissRequest = { showServicesKpiSheet = false }
+                ) {
+                    KpiServicesOverviewSheet(
+                        statusData = statusData,
+                        onServiceClick = { svc ->
+                            showServicesKpiSheet = false
+                            viewModel.loadServiceUptime(svc.id)
+                            showDetailSheet = true
+                        }
+                    )
+                }
+            }
+
+            if (showUptimeKpiSheet && statusData != null) {
+                val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+                ModalBottomSheet(
+                    sheetState = sheetState,
+                    onDismissRequest = { showUptimeKpiSheet = false }
+                ) {
+                    KpiUptimeOverviewSheet(
+                        statusData = statusData,
+                        onServiceClick = { svc ->
+                            showUptimeKpiSheet = false
+                            viewModel.loadServiceUptime(svc.id)
+                            showDetailSheet = true
+                        }
+                    )
+                }
+            }
         }
     }
 }
@@ -198,6 +257,9 @@ private fun StudentStatusTab(
     onSearchChange: (String) -> Unit,
     onDismissFeedback: () -> Unit,
     onServiceClick: (ServiceDto) -> Unit,
+    onGoServicesOverview: () -> Unit,
+    onGoUptimeOverview: () -> Unit,
+    onGoIncidents: () -> Unit,
     onGoMaintenance: () -> Unit
 ) {
     val statusData = uiState.studentStatus
@@ -255,7 +317,7 @@ private fun StudentStatusTab(
             }
         }
 
-        // 2x2 KPI grid
+        // 2x2 KPI grid (all 4 cards clickable)
         item {
             val sum = statusData.summary
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -264,13 +326,15 @@ private fun StudentStatusTab(
                         title = "Dịch vụ hoạt động",
                         value = "${sum.operationalCount}/${sum.totalServices}",
                         accent = StatusGreen,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
+                        onClick = onGoServicesOverview
                     )
                     KpiCard(
                         title = "Uptime 90 ngày",
                         value = "${sum.avgUptime90d}%",
                         accent = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
+                        onClick = onGoUptimeOverview
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
@@ -278,13 +342,15 @@ private fun StudentStatusTab(
                         title = "Sự cố đang xử lý",
                         value = "${sum.activeIncidentsCount}",
                         accent = statusColor("major_outage"),
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
+                        onClick = onGoIncidents
                     )
                     KpiCard(
                         title = "Lịch bảo trì",
                         value = "${sum.upcomingMaintenancesCount}",
                         accent = statusColor("maintenance"),
-                        modifier = Modifier.weight(1f).clickable { onGoMaintenance() }
+                        modifier = Modifier.weight(1f),
+                        onClick = onGoMaintenance
                     )
                 }
             }
@@ -369,13 +435,134 @@ fun KpiCard(
     title: String,
     value: String,
     accent: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null
 ) {
-    ElevatedCard(modifier = modifier, shape = RoundedCornerShape(14.dp)) {
+    val cardModifier = if (onClick != null) modifier.clickable { onClick() } else modifier
+    ElevatedCard(modifier = cardModifier, shape = RoundedCornerShape(14.dp)) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(value, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, color = accent)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(value, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, color = accent)
+                if (onClick != null) {
+                    Icon(
+                        Icons.Default.ChevronRight,
+                        contentDescription = "Xem chi tiết $title",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
             Text(title, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    }
+}
+
+@Composable
+private fun KpiServicesOverviewSheet(
+    statusData: StatusResponse,
+    onServiceClick: (ServiceDto) -> Unit
+) {
+    val sum = statusData.summary
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text("Tổng Quan Dịch Vụ CNTT", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            KpiCard("Hoạt động", "${sum.operationalCount}", StatusGreen, Modifier.weight(1f))
+            KpiCard("Bảo trì", "${sum.maintenanceCount}", statusColor("maintenance"), Modifier.weight(1f))
+            KpiCard("Sự cố/Chậm", "${sum.outageCount + sum.degradedCount}", statusColor("major_outage"), Modifier.weight(1f))
+        }
+        Text(
+            "Chạm vào dịch vụ để xem chi tiết biểu đồ 90 ngày:",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        statusData.services.forEach { svc ->
+            val c = statusColor(svc.status)
+            Surface(
+                modifier = Modifier.fillMaxWidth().clickable { onServiceClick(svc) },
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant
+            ) {
+                Row(
+                    modifier = Modifier.padding(12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(svc.name, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+                        Text(svc.groupName ?: "Hệ thống UTH", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Surface(color = c.copy(alpha = 0.14f), shape = RoundedCornerShape(8.dp)) {
+                        Text(
+                            svc.statusLabel.ifBlank { statusVietnameseLabel(svc.status) },
+                            color = c,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun KpiUptimeOverviewSheet(
+    statusData: StatusResponse,
+    onServiceClick: (ServiceDto) -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text("Độ Ổn Định Uptime 90 Ngày", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+        ) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Uptime trung bình toàn hệ thống", style = MaterialTheme.typography.labelMedium)
+                Text("${statusData.summary.avgUptime90d}%", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
+                Text("Chuẩn cam kết SLA CNTT: ≥ 99.5%", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        statusData.services.forEach { svc ->
+            val pct = svc.uptime90d.coerceIn(0.0, 100.0)
+            val barColor = if (pct >= 99.5) StatusGreen else if (pct >= 98.0) statusColor("maintenance") else statusColor("major_outage")
+            Surface(
+                modifier = Modifier.fillMaxWidth().clickable { onServiceClick(svc) },
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant
+            ) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(svc.name, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+                        Text("${pct}%", fontWeight = FontWeight.Bold, color = barColor, style = MaterialTheme.typography.bodyMedium)
+                    }
+                    LinearProgressIndicator(
+                        progress = (pct / 100.0).toFloat(),
+                        color = barColor,
+                        modifier = Modifier.fillMaxWidth().height(6.dp)
+                    )
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(24.dp))
     }
 }
 
@@ -471,8 +658,15 @@ private fun UptimeCanvasBarChart(days: List<UptimeDayDto>) {
 }
 
 @Composable
-private fun StudentMaintenanceTab(uiState: AppUiState) {
-    var mode by remember { mutableStateOf(0) } // 0 = Sắp tới, 1 = Hoàn tất, 2 = Sự cố
+private fun StudentMaintenanceTab(
+    uiState: AppUiState,
+    initialSubTab: Int = 0,
+    onSubTabChange: (Int) -> Unit = {}
+) {
+    var mode by remember { mutableStateOf(initialSubTab) } // 0 = Sắp tới, 1 = Hoàn tất, 2 = Sự cố
+    LaunchedEffect(initialSubTab) {
+        mode = initialSubTab
+    }
     val mData = uiState.maintenancesList
 
     LazyColumn(
@@ -482,9 +676,9 @@ private fun StudentMaintenanceTab(uiState: AppUiState) {
     ) {
         item {
             TabRow(selectedTabIndex = mode) {
-                Tab(selected = mode == 0, onClick = { mode = 0 }, text = { Text("Sắp tới") })
-                Tab(selected = mode == 1, onClick = { mode = 1 }, text = { Text("Hoàn tất") })
-                Tab(selected = mode == 2, onClick = { mode = 2 }, text = { Text("Sự cố") })
+                Tab(selected = mode == 0, onClick = { mode = 0; onSubTabChange(0) }, text = { Text("Sắp tới") })
+                Tab(selected = mode == 1, onClick = { mode = 1; onSubTabChange(1) }, text = { Text("Hoàn tất") })
+                Tab(selected = mode == 2, onClick = { mode = 2; onSubTabChange(2) }, text = { Text("Sự cố") })
             }
         }
 
@@ -565,6 +759,7 @@ private fun StudentReportTab(
     val scope = rememberCoroutineScope()
     val user = uiState.currentUser
     val services = uiState.studentStatus?.services.orEmpty()
+    var reportMode by remember { mutableStateOf(0) } // 0 = Gửi báo cáo, 1 = Đã báo cáo
 
     var reporterName by remember(user?.displayName) { mutableStateOf(user?.displayName ?: "") }
     var studentCode by remember(user?.username) { mutableStateOf(user?.username ?: "") }
@@ -599,14 +794,36 @@ private fun StudentReportTab(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Text("Gửi Báo Cáo Sự Cố (FIFO)", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+    Column(modifier = Modifier.fillMaxSize()) {
+        TabRow(selectedTabIndex = reportMode) {
+            Tab(
+                selected = reportMode == 0,
+                onClick = { reportMode = 0 },
+                text = { Text("Gửi báo cáo", fontWeight = FontWeight.SemiBold) }
+            )
+            Tab(
+                selected = reportMode == 1,
+                onClick = {
+                    reportMode = 1
+                    viewModel.loadMyReports()
+                },
+                text = { Text("Đã báo cáo (${uiState.myReports.size})", fontWeight = FontWeight.SemiBold) }
+            )
+        }
+
+        if (reportMode == 1) {
+            StudentMyReportsListSection(uiState = uiState, onRefresh = { viewModel.loadMyReports() })
+            return@Column
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text("Gửi Báo Cáo Sự Cố (FIFO)", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
 
         if (!uiState.errorMessage.isNullOrBlank()) {
             FeedbackBanner(isError = true, message = uiState.errorMessage, onClose = { viewModel.clearFeedback() })
@@ -723,6 +940,153 @@ private fun StudentReportTab(
                 CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
             } else {
                 Text("Gửi báo cáo sự cố", fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+    }
+}
+
+@Composable
+private fun StudentMyReportsListSection(
+    uiState: AppUiState,
+    onRefresh: () -> Unit
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "Báo cáo sự cố đã gửi (${uiState.myReports.size})",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                TextButton(onClick = onRefresh) {
+                    Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Làm mới")
+                }
+            }
+        }
+
+        if (uiState.isMyReportsLoading && uiState.myReports.isEmpty()) {
+            item {
+                Box(modifier = Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+            }
+        } else if (uiState.myReports.isEmpty()) {
+            item {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant
+                ) {
+                    Text(
+                        "Bạn chưa gửi báo cáo sự cố nào. Hãy chuyển sang tab \"Gửi báo cáo\" nếu phát hiện dịch vụ gặp lỗi.",
+                        modifier = Modifier.padding(18.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        } else {
+            items(uiState.myReports, key = { it.id }) { r ->
+                MyReportCardItem(report = r)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MyReportCardItem(report: MyReportDto) {
+    val stColor = when (report.status) {
+        "resolved" -> StatusGreen
+        "rejected" -> MaterialTheme.colorScheme.outline
+        "in_progress", "triaged", "confirmed" -> MaterialTheme.colorScheme.primary
+        else -> statusColor("maintenance")
+    }
+    val bitmap = remember(report.screenshotData) {
+        val raw = report.screenshotData ?: return@remember null
+        val b64 = raw.substringAfter("base64,", raw)
+        try {
+            val bytes = Base64.decode(b64, Base64.DEFAULT)
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    ElevatedCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("#${report.id}", fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
+                    if (report.isUnresolved && report.fifoRank != "-") {
+                        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(6.dp)) {
+                            Text(
+                                "FIFO ${report.fifoRank}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                    Surface(color = stColor.copy(alpha = 0.14f), shape = RoundedCornerShape(6.dp)) {
+                        Text(
+                            report.statusLabel.ifBlank { report.status },
+                            color = stColor,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+                Text(
+                    report.createdAtFmt.ifBlank { report.createdAt },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            Text(report.title, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
+            Text(
+                "${report.serviceName}${if (report.location.isNotBlank()) " • ${report.location}" else ""}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Text(report.description, style = MaterialTheme.typography.bodySmall)
+
+            if (bitmap != null) {
+                Image(
+                    bitmap = bitmap,
+                    contentDescription = "Ảnh chụp báo cáo #${report.id}",
+                    modifier = Modifier.fillMaxWidth().height(160.dp),
+                    contentScale = ContentScale.Fit
+                )
+            }
+
+            if (report.adminNote.isNotBlank()) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(10.dp),
+                    color = StatusGreen.copy(alpha = 0.10f)
+                ) {
+                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Phản hồi từ Trung tâm CNTT:", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = StatusGreen)
+                        Text(report.adminNote, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
             }
         }
     }

@@ -229,7 +229,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $remember = !empty($_POST['remember_me']);
 
         if ($account === '' || $password === '') {
-            setFlash('danger', 'Vui lòng nhập đầy đủ Tên đăng nhập (hoặc Email) và Mật khẩu.');
+            setFlash('danger', 'Vui lòng nhập đầy đủ Email sinh viên (hoặc MSSV) và Mật khẩu.');
             header('Location: login.php?tab=login' . $adminAccessQuery);
             exit;
         }
@@ -1875,9 +1875,9 @@ $incStatusLabels = [
             <input type="hidden" name="admin_access" value="1" />
           <?php endif; ?>
 
-          <!-- Username or Email -->
+          <!-- Email sinh viên hoặc MSSV -->
           <div class="mb-2">
-            <label for="login_account" class="form-label">Tên đăng nhập hoặc Email</label>
+            <label for="login_account" class="form-label">Email sinh viên hoặc MSSV</label>
             <div class="input-group">
               <span class="input-group-text"><i class="fa-regular fa-user"></i></span>
               <input 
@@ -1885,7 +1885,7 @@ $incStatusLabels = [
                 id="login_account" 
                 name="account" 
                 class="form-control" 
-                placeholder="sinhvien, admin hoặc annv0123@ut.edu.vn" 
+                placeholder="annv0123@ut.edu.vn hoặc 2251120123" 
                 required 
                 autocomplete="username"
                 autofocus

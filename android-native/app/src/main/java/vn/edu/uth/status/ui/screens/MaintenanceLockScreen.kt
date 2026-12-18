@@ -8,7 +8,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -25,8 +24,7 @@ import vn.edu.uth.status.ui.theme.StatusAmber
 @Composable
 fun MaintenanceLockScreen(
     lock: MaintenanceLockDto,
-    onRefresh: () -> Unit,
-    onAdminLoginClick: () -> Unit
+    onRefresh: () -> Unit
 ) {
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -117,12 +115,6 @@ fun MaintenanceLockScreen(
                         Icon(Icons.Default.Refresh, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("Kiểm tra lại trạng thái")
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    TextButton(onClick = onAdminLoginClick) {
-                        Icon(Icons.Default.Shield, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Đăng nhập Quản trị viên")
                     }
                 }
             }

@@ -35,7 +35,7 @@ private enum class AuthTab(val label: String) {
 @Composable
 fun AuthScreen(
     uiState: AppUiState,
-    onLogin: (String, String) -> Unit,
+    onLogin: (String, String, Boolean) -> Unit,
     onRequestRegisterOtp: (String, String, String, String) -> Unit,
     onVerifyRegisterOtp: (String) -> Unit,
     onCancelRegisterOtp: () -> Unit,
@@ -47,10 +47,19 @@ fun AuthScreen(
 ) {
     var activeTab by remember { mutableStateOf(AuthTab.LOGIN) }
 
-    // Login state
-    var loginAccount by remember { mutableStateOf("") }
-    var loginPassword by remember { mutableStateOf("") }
+    // Login state (auto-filled when saved)
+    var loginAccount by remember { mutableStateOf(uiState.savedAccount) }
+    var loginPassword by remember { mutableStateOf(uiState.savedPassword) }
+    var rememberCredentials by remember { mutableStateOf(uiState.rememberCredentials) }
     var showLoginPassword by remember { mutableStateOf(false) }
+
+    LaunchedEffect(uiState.rememberCredentials, uiState.savedAccount, uiState.savedPassword) {
+        rememberCredentials = uiState.rememberCredentials
+        if (uiState.rememberCredentials) {
+            if (uiState.savedAccount.isNotBlank()) loginAccount = uiState.savedAccount
+            if (uiState.savedPassword.isNotBlank()) loginPassword = uiState.savedPassword
+        }
+    }
 
     // Register state
     var regFullName by remember { mutableStateOf("") }
@@ -162,8 +171,8 @@ fun AuthScreen(
                             OutlinedTextField(
                                 value = loginAccount,
                                 onValueChange = { loginAccount = it },
-                                label = { Text("Tên đăng nhập hoặc Email") },
-                                placeholder = { Text("sinhvien, admin hoặc annv0123@ut.edu.vn") },
+                                label = { Text("Email sinh viên hoặc MSSV") },
+                                placeholder = { Text("annv0123@ut.edu.vn hoặc 2251120123") },
                                 leadingIcon = { Icon(Icons.Default.Person, contentDescription = null) },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth()
@@ -185,8 +194,22 @@ fun AuthScreen(
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth()
                             )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Checkbox(
+                                    checked = rememberCredentials,
+                                    onCheckedChange = { rememberCredentials = it }
+                                )
+                                Text(
+                                    text = "Lưu tài khoản & mật khẩu (tự động điền)",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                             Button(
-                                onClick = { onLogin(loginAccount, loginPassword) },
+                                onClick = { onLogin(loginAccount, loginPassword, rememberCredentials) },
                                 enabled = !uiState.isBusy && loginAccount.isNotBlank() && loginPassword.isNotBlank(),
                                 modifier = Modifier.fillMaxWidth().height(48.dp),
                                 shape = RoundedCornerShape(12.dp)

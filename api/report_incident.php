@@ -33,6 +33,9 @@ if (!is_array($body)) {
 $reporterName  = trim($body['reporter_name'] ?? '');
 $studentCode   = trim($body['student_code'] ?? '');
 $reporterEmail = trim($body['reporter_email'] ?? '');
+if ($studentCode === '' && !empty($_SESSION['admin_username']) && (($_SESSION['admin_role'] ?? '') === 'student')) {
+    $studentCode = trim((string) $_SESSION['admin_username']);
+}
 $location      = trim((string) ($body['location'] ?? ''));
 $title         = trim($body['title'] ?? '');
 $description   = trim($body['description'] ?? '');

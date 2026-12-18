@@ -14,6 +14,9 @@ class SessionManager(context: Context) {
         private const val KEY_TOKEN = "auth_token"
         private const val KEY_USER = "user_json"
         private const val KEY_DARK_MODE = "dark_mode"
+        private const val KEY_REMEMBER_CREDS = "remember_credentials"
+        private const val KEY_SAVED_ACCOUNT = "saved_account"
+        private const val KEY_SAVED_PASSWORD = "saved_password"
     }
 
     fun getToken(): String? = prefs.getString(KEY_TOKEN, null)?.takeIf { it.isNotBlank() }
@@ -45,5 +48,27 @@ class SessionManager(context: Context) {
 
     fun setDarkMode(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_DARK_MODE, enabled).apply()
+    }
+
+    fun isRememberCredentialsEnabled(): Boolean = prefs.getBoolean(KEY_REMEMBER_CREDS, false)
+
+    fun getSavedAccount(): String = prefs.getString(KEY_SAVED_ACCOUNT, "") ?: ""
+
+    fun getSavedPassword(): String = prefs.getString(KEY_SAVED_PASSWORD, "") ?: ""
+
+    fun saveRememberedCredentials(account: String, password: String) {
+        prefs.edit()
+            .putBoolean(KEY_REMEMBER_CREDS, true)
+            .putString(KEY_SAVED_ACCOUNT, account)
+            .putString(KEY_SAVED_PASSWORD, password)
+            .apply()
+    }
+
+    fun clearRememberedCredentials() {
+        prefs.edit()
+            .putBoolean(KEY_REMEMBER_CREDS, false)
+            .remove(KEY_SAVED_ACCOUNT)
+            .remove(KEY_SAVED_PASSWORD)
+            .apply()
     }
 }

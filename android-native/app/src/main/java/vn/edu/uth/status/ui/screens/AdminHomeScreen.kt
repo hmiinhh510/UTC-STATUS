@@ -78,12 +78,12 @@ fun AdminHomeScreen(
                         )
                     ) {
                         Icon(
-                            if (isLocked) Icons.Default.LockOpen else Icons.Default.Lock,
+                            if (isLocked) Icons.Default.CheckCircle else Icons.Default.Build,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(if (isLocked) "Mở khóa" else "Khóa", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                        Text(if (isLocked) "Tắt bảo trì" else "Bảo trì", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                     }
                     IconButton(onClick = { viewModel.toggleDarkMode() }) {
                         Icon(
@@ -157,7 +157,7 @@ fun AdminHomeScreen(
         if (showLockDialog) {
             AlertDialog(
                 onDismissRequest = { showLockDialog = false },
-                title = { Text(if (isLocked) "Mở khóa hệ thống?" else "Bật khóa bảo trì tổng?") },
+                title = { Text(if (isLocked) "Tắt chế độ bảo trì?" else "Bật chế độ bảo trì?") },
                 text = {
                     Text(
                         if (isLocked) "Cổng Sinh viên và các API sẽ mở lại hoạt động bình thường."
@@ -170,7 +170,7 @@ fun AdminHomeScreen(
                             showLockDialog = false
                             viewModel.toggleMasterLock(!isLocked)
                         }
-                    ) { Text(if (isLocked) "Xác nhận mở khóa" else "Xác nhận khóa") }
+                    ) { Text(if (isLocked) "Xác nhận tắt bảo trì" else "Xác nhận bảo trì") }
                 },
                 dismissButton = {
                     TextButton(onClick = { showLockDialog = false }) { Text("Hủy") }

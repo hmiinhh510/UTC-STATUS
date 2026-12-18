@@ -41,15 +41,14 @@ class MainActivity : ComponentActivity() {
                         lock != null && lock.locked && user?.role != "admin" && !uiState.bypassMaintenanceForAdminLogin -> {
                             MaintenanceLockScreen(
                                 lock = lock,
-                                onRefresh = { vm.bootstrap() },
-                                onAdminLoginClick = { vm.enterAdminLoginDuringLock() }
+                                onRefresh = { vm.bootstrap() }
                             )
                         }
 
                         user == null -> {
                             AuthScreen(
                                 uiState = uiState,
-                                onLogin = { acc, pw -> vm.login(acc, pw) },
+                                onLogin = { acc, pw, remember -> vm.login(acc, pw, remember) },
                                 onRequestRegisterOtp = { fn, un, em, pw -> vm.requestRegisterOtp(fn, un, em, pw) },
                                 onVerifyRegisterOtp = { otp -> vm.verifyRegisterOtp(otp) },
                                 onCancelRegisterOtp = { vm.cancelRegisterOtp() },

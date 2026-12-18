@@ -248,6 +248,11 @@ class QaFixesTest extends TestCase
         $this->assertSame(200, $adminRes['http_code']);
         $this->assertFalse(str_contains($html, 'Địa chỉ Web &amp; Admin'), 'Sidebar Admin không còn link Địa chỉ Web & Admin');
         $this->assertStringContainsString('btnTopbarMasterLock', $html);
+        $this->assertStringContainsString('Bảo trì', $html);
+        $this->assertFalse(str_contains($html, 'Dọn TK hết hạn'), 'Không còn nút xóa thủ công tài khoản hết hạn 6 năm');
+        $this->assertStringContainsString('Tự động xóa TK SV từ 6 năm', $html);
+        $this->assertStringContainsString('max: 100,', $html);
+        $this->assertFalse(str_contains($html, 'max: 100.2'), 'Trục Y biểu đồ Uptime không hiển thị 100.2%');
         $this->assertStringContainsString('Hạn sử dụng', $html);
         $this->assertStringContainsString('modalViewFifoDetail', $html);
         $this->assertStringContainsString('Xuất Excel', $html);
@@ -285,9 +290,88 @@ class QaFixesTest extends TestCase
         $this->assertStringContainsString('uthMobileBottomNav', $stuHtml);
         $this->assertStringContainsString('uthPwaInstallBar', $stuHtml);
         $this->assertStringContainsString('manifest.json', $stuHtml);
+        $this->assertStringContainsString('modalNotificationsCenter', $stuHtml);
+        $this->assertStringContainsString('modalMyReports', $stuHtml);
+        $this->assertStringContainsString('Báo cáo đã gửi', $stuHtml);
 
         $loginRes = $this->callEndpoint('admin/login.php', [], [], [], 'GET');
         $this->assertSame(200, $loginRes['http_code']);
         $this->assertStringContainsString('manifest.json', $loginRes['stdout']);
+        $this->assertStringContainsString('Email sinh viên hoặc MSSV', $loginRes['stdout']);
+        $this->assertFalse(str_contains($loginRes['stdout'], 'sinhvien, admin'));
+    }
+
+    public function testMyReportsAndNotificationsApiFlow(): void
+    {
+        $studentRow = $this->pdo->query("SELECT id, username, full_name, email FROM users WHERE role = 'student' ORDER BY id ASC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
+        $this->assertTrue(is_array($studentRow) && (int) ($studentRow['id'] ?? 0) > 0, 'Phải có ít nhất 1 tài khoản student để test my_reports.');
+
+        $studentId       = (int) $studentRow['id'];
+        $studentUsername = (string) $studentRow['username'];
+        $studentName     = (string) ($studentRow['full_name'] ?: $studentUsername);
+        $studentEmail    = (string) ($studentRow['email'] ?: ($studentUsername . '@ut.edu.vn'));
+
+        $studentSession = [
+            'admin_id'       => $studentId,
+            'admin_name'     => $studentName,
+            'admin_username' => $studentUsername,
+            'admin_role'     => 'student',
+        ];
+
+        $tinyPngDataUri = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=';
+        $reportId = 0;
+
+        try {
+            $createRes = $this->callEndpoint('api/report_incident.php', [], [
+                'reporter_name'   => $studentName,
+                'student_code'    => '',
+                'reporter_email'  => $studentEmail,
+                'location'        => '',
+                'title'           => 'QA Test My Reports Flow',
+                'description'     => 'Kiểm thử API xem lại báo cáo sự cố đã gửi của sinh viên.',
+                'severity'        => 'high',
+                'screenshot_data' => $tinyPngDataUri,
+            ], $studentSession, 'POST');
+
+            $this->assertSame(201, $createRes['http_code']);
+            $reportId = (int) ($createRes['json']['report_id'] ?? 0);
+            $this->assertTrue($reportId > 0);
+
+            $myRes1 = $this->callEndpoint('api/my_reports.php', ['include_notifications' => '1'], [], $studentSession, 'GET');
+            $this->assertSame(200, $myRes1['http_code']);
+            $this->assertTrue((bool) ($myRes1['json']['success'] ?? false));
+            $this->assertTrue((int) ($myRes1['json']['counts']['total'] ?? 0) >= 1);
+            $this->assertTrue(is_array($myRes1['json']['notifications'] ?? null));
+
+            $matched1 = array_values(array_filter($myRes1['json']['reports'] ?? [], fn($r) => (int) ($r['id'] ?? 0) === $reportId));
+            $this->assertSame(1, count($matched1));
+            $this->assertSame('Chờ xử lý', $matched1[0]['status_label'] ?? '');
+            $this->assertTrue(str_starts_with((string) ($matched1[0]['fifo_rank'] ?? ''), '#'));
+            $this->assertTrue((bool) ($matched1[0]['has_screenshot'] ?? false));
+
+            $adminSession = [
+                'admin_id'   => 1,
+                'admin_name' => 'Admin User',
+                'admin_role' => 'admin',
+            ];
+            $resolveRes = $this->callEndpoint('api/incident_queue.php', [], [
+                'report_id'  => $reportId,
+                'status'     => 'resolved',
+                'admin_note' => 'Đã khắc phục kiểm thử my_reports.',
+            ], $adminSession, 'POST');
+            $this->assertTrue((bool) ($resolveRes['json']['success'] ?? false));
+
+            $myRes2 = $this->callEndpoint('api/my_reports.php', ['include_notifications' => '1'], [], $studentSession, 'GET');
+            $matched2 = array_values(array_filter($myRes2['json']['reports'] ?? [], fn($r) => (int) ($r['id'] ?? 0) === $reportId));
+            $this->assertSame(1, count($matched2));
+            $this->assertSame('resolved', $matched2[0]['status'] ?? '');
+            $this->assertSame('Đã hoàn thành', $matched2[0]['status_label'] ?? '');
+            $this->assertSame('Đã khắc phục kiểm thử my_reports.', $matched2[0]['admin_note'] ?? '');
+        } finally {
+            if ($reportId > 0) {
+                $this->pdo->prepare('DELETE FROM incident_reports WHERE id = :id')->execute([':id' => $reportId]);
+                $this->pdo->prepare('DELETE FROM activity_logs WHERE target_type = "incident_report" AND target_id = :id')->execute([':id' => $reportId]);
+            }
+        }
     }
 }

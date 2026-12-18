@@ -63,19 +63,22 @@ class MaintenanceLockTest extends TestCase {
                 'custom_message'           => 'Đang nâng cấp máy chủ CSDL lúc 22:30.',
             ], 1);
 
-            // 1. Khách vãng lai vào index.php -> trang bảo trì
+            // 1. Khách vãng lai vào index.php -> trang bảo trì (và không lộ link Đăng nhập Quản trị viên)
             $guestIndex = $this->callEndpoint('index.php');
             $this->assertStringContainsString('Trang web hiện đang tạm khóa để bảo trì hệ thống', $guestIndex['stdout']);
             $this->assertStringContainsString('Đang nâng cấp máy chủ CSDL lúc 22:30.', $guestIndex['stdout']);
+            $this->assertFalse(str_contains($guestIndex['stdout'], 'Đăng nhập Quản trị viên'));
 
             // 2. Sinh viên đã có session vào index.php -> trang bảo trì
             $studentSession = ['admin_id' => 3, 'admin_name' => 'Sinh Viên Test', 'admin_role' => 'student'];
             $studentIndex = $this->callEndpoint('index.php', [], [], $studentSession);
             $this->assertStringContainsString('ĐANG BẢO TRÌ HỆ THỐNG', $studentIndex['stdout']);
+            $this->assertFalse(str_contains($studentIndex['stdout'], 'Đăng nhập Quản trị viên'));
 
             // 3. Truy cập admin/login.php không có ?admin_access=1 -> trang bảo trì
             $loginPage = $this->callEndpoint('admin/login.php');
             $this->assertStringContainsString('ĐANG BẢO TRÌ HỆ THỐNG', $loginPage['stdout']);
+            $this->assertFalse(str_contains($loginPage['stdout'], 'Đăng nhập Quản trị viên'));
 
             // 4. Các API JSON và trang verify/unsubscribe bị chặn khi khóa bảo trì
             $studentApi = $this->callEndpoint('api/status.php', [], [], $studentSession);

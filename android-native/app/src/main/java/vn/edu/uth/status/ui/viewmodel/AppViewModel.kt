@@ -54,12 +54,19 @@ data class AppUiState(
     val registerOtpPending: OtpPendingState? = null,
     val forgotOtpPending: OtpPendingState? = null,
 
+    // Saved credentials (Remember password)
+    val rememberCredentials: Boolean = false,
+    val savedAccount: String = "",
+    val savedPassword: String = "",
+
     // Student state
     val studentStatus: StatusResponse? = null,
     val selectedServiceUptime: UptimeResponse? = null,
     val isUptimeLoading: Boolean = false,
     val maintenancesList: MaintenancesResponse? = null,
     val incidentsList: List<IncidentDto> = emptyList(),
+    val myReports: List<MyReportDto> = emptyList(),
+    val isMyReportsLoading: Boolean = false,
     val lastReportId: Int? = null,
     val subscribeResult: SubscribeResponse? = null,
     val chatMessages: List<ChatBubble> = initialAgentBubbles("student"),
@@ -105,7 +112,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val _uiState = MutableStateFlow(
         AppUiState(
             isDarkMode = sessionManager.isDarkMode(),
-            currentUser = sessionManager.getUser()
+            currentUser = sessionManager.getUser(),
+            rememberCredentials = sessionManager.isRememberCredentialsEnabled(),
+            savedAccount = sessionManager.getSavedAccount(),
+            savedPassword = sessionManager.getSavedPassword()
         )
     )
     val uiState: StateFlow<AppUiState> = _uiState.asStateFlow()
@@ -165,6 +175,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         } else if (lock?.locked != true) {
                             loadStudentDashboard()
                             loadMaintenancesAndIncidents()
+                            loadMyReports()
                         }
                         return@launch
                     } else {
@@ -203,14 +214,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun login(account: String, password: String) {
+    fun login(account: String, password: String, rememberCredentials: Boolean = false) {
         viewModelScope.launch {
             _uiState.update { it.copy(isBusy = true, errorMessage = null, successMessage = null) }
             try {
+                val cleanAccount = account.trim()
                 val res = api.login(
                     mapOf(
                         "action" to "login",
-                        "account" to account.trim(),
+                        "account" to cleanAccount,
                         "password" to password,
                         "device_name" to "UTH Android Native"
                     )
@@ -219,10 +231,18 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     val body = res.body()!!
                     val user = body.user!!
                     sessionManager.saveSession(body.token!!, user)
+                    if (rememberCredentials) {
+                        sessionManager.saveRememberedCredentials(cleanAccount, password)
+                    } else {
+                        sessionManager.clearRememberedCredentials()
+                    }
                     _uiState.update {
                         it.copy(
                             isBusy = false,
                             currentUser = user,
+                            rememberCredentials = rememberCredentials,
+                            savedAccount = if (rememberCredentials) cleanAccount else "",
+                            savedPassword = if (rememberCredentials) password else "",
                             maintenanceLock = null,
                             bypassMaintenanceForAdminLogin = false,
                             successMessage = body.message,
@@ -236,6 +256,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     } else {
                         loadStudentDashboard()
                         loadMaintenancesAndIncidents()
+                        loadMyReports()
                     }
                 } else {
                     val err = ApiClient.parseError(res)
@@ -418,6 +439,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     studentStatus = null,
                     adminDashboard = null,
                     fifoQueue = null,
+                    myReports = emptyList(),
                     registerOtpPending = null,
                     forgotOtpPending = null,
                     successMessage = "Đã đăng xuất."
@@ -515,6 +537,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                             successMessage = body.message ?: "Đã gửi báo cáo sự cố #${body.reportId}"
                         )
                     }
+                    loadMyReports()
                 } else {
                     handleProtectedApiError(res)
                 }
@@ -680,6 +703,31 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         } else {
             loadStudentDashboard()
             loadMaintenancesAndIncidents()
+            loadMyReports()
+        }
+    }
+
+    fun loadMyReports() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isMyReportsLoading = true) }
+            try {
+                val res = api.getMyReports()
+                if (res.isSuccessful && res.body()?.success == true) {
+                    _uiState.update {
+                        it.copy(
+                            isMyReportsLoading = false,
+                            myReports = res.body()?.reports.orEmpty()
+                        )
+                    }
+                } else {
+                    _uiState.update { it.copy(isMyReportsLoading = false) }
+                    if (res.code() == 401 || res.code() == 503) {
+                        handleProtectedApiError(res)
+                    }
+                }
+            } catch (_: Exception) {
+                _uiState.update { it.copy(isMyReportsLoading = false) }
+            }
         }
     }
 

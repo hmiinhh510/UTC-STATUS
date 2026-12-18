@@ -9,8 +9,10 @@ header('Content-Type: text/html; charset=UTF-8');
 
 require_once __DIR__ . '/config/database.php';
 require_once __DIR__ . '/config/maintenance_lock.php';
+require_once __DIR__ . '/config/account_expiry.php';
 
 $pdo = Database::getInstance();
+purgeExpiredStudentAccounts($pdo);
 $siteLockState = getActiveMaintenanceLockState($pdo);
 
 // Khóa toàn cổng public & sinh viên khi hệ thống đang bật chế độ bảo trì
@@ -148,7 +150,7 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
   <!-- AI Chatbot Stylesheet -->
   <link rel="stylesheet" href="assets/css/ai_chat.css?v=3.0" />
   <!-- Modern Dashboard Stylesheet -->
-  <link rel="stylesheet" href="assets/css/uth-modern.css?v=2.3" />
+  <link rel="stylesheet" href="assets/css/uth-modern.css?v=2.4" />
   <script>
     function applyUtcTheme(theme) {
       var isDark = (theme === 'dark');
@@ -199,6 +201,20 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
 
     function openIncidentReportModal() {
       var modalEl = document.getElementById('modalUserReport');
+      if (modalEl && window.bootstrap && bootstrap.Modal) {
+        bootstrap.Modal.getOrCreateInstance(modalEl).show();
+      }
+    }
+
+    function openNotificationsModal() {
+      var modalEl = document.getElementById('modalNotificationsCenter');
+      if (modalEl && window.bootstrap && bootstrap.Modal) {
+        bootstrap.Modal.getOrCreateInstance(modalEl).show();
+      }
+    }
+
+    function openMyReportsModal() {
+      var modalEl = document.getElementById('modalMyReports');
       if (modalEl && window.bootstrap && bootstrap.Modal) {
         bootstrap.Modal.getOrCreateInstance(modalEl).show();
       }
@@ -328,6 +344,20 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
           </span>
         </button>
 
+        <button type="button" class="uth-nav-item" data-feature-id="my-reports"
+          onclick="handleSidebarFeature('my-reports', this)">
+          <span class="uth-nav-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"></path>
+              <rect x="9" y="3" width="6" height="4" rx="1"></rect>
+              <path d="M9 12h6"></path>
+              <path d="M9 16h4"></path>
+            </svg>
+            <span>Báo cáo đã gửi</span>
+          </span>
+          <span id="sidebarBadge-my-reports" class="uth-nav-badge d-none">0</span>
+        </button>
+
         <?php if ($adminRole === 'admin'): ?>
         <button type="button" class="uth-nav-item" data-feature-id="admin-commander"
           onclick="handleSidebarFeature('admin-commander', this)">
@@ -419,7 +449,7 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
           </button>
 
           <!-- Notification Bell -->
-          <button type="button" id="btnNavBell" class="uth-icon-btn" title="Đăng ký nhận thông báo sự cố" aria-label="Thông báo">
+          <button type="button" id="btnNavBell" class="uth-icon-btn" title="Trung tâm thông báo" aria-label="Trung tâm thông báo">
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
               <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path>
               <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path>
@@ -447,8 +477,18 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
                 </li>
               <?php endif; ?>
               <li>
+                <button type="button" class="dropdown-item py-2" onclick="openNotificationsModal()">
+                  <i class="fa-regular fa-bell me-2 text-primary"></i>Trung tâm thông báo
+                </button>
+              </li>
+              <li>
+                <button type="button" class="dropdown-item py-2" onclick="openMyReportsModal()">
+                  <i class="fa-solid fa-clipboard-list me-2 text-warning"></i>Báo cáo đã gửi của tôi
+                </button>
+              </li>
+              <li>
                 <button type="button" class="dropdown-item py-2" onclick="openSubscribeModal()">
-                  <i class="fa-regular fa-bell me-2 text-success"></i>Đăng ký tự động nhận thông báo
+                  <i class="fa-regular fa-envelope me-2 text-success"></i>Đăng ký tự động nhận thông báo
                 </button>
               </li>
               <li><hr class="dropdown-divider my-1" /></li>
@@ -1136,13 +1176,86 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
 
           </div>
           <div id="repFeedback" class="px-4" role="status" aria-atomic="true"></div>
-          <div class="modal-footer border-0">
-            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Đóng</button>
-            <button type="submit" id="btnSubmitReport" class="btn btn-warning fw-600 text-dark">
-              <i class="fa-solid fa-paper-plane me-1"></i>Gửi Báo Cáo Sự Cố (Submit Triage)
+          <div class="modal-footer border-0 justify-content-between flex-wrap gap-2">
+            <button type="button" class="btn btn-outline-teal btn-sm fw-600" onclick="modals['modalUserReport']?.hide(); openMyReportsModal();">
+              <i class="fa-solid fa-clipboard-list me-1"></i>Xem báo cáo đã gửi
             </button>
+            <div class="d-flex gap-2 ms-auto">
+              <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Đóng</button>
+              <button type="submit" id="btnSubmitReport" class="btn btn-warning fw-600 text-dark">
+                <i class="fa-solid fa-paper-plane me-1"></i>Gửi Báo Cáo Sự Cố (Submit Triage)
+              </button>
+            </div>
           </div>
         </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- 9B. Modal: Trung tâm Thông Báo Sinh Viên -->
+  <div class="modal fade" id="modalNotificationsCenter" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+      <div class="modal-content utc-modal">
+        <div class="modal-header">
+          <div>
+            <h5 class="modal-title fw-700 mb-0">
+              <i class="fa-regular fa-bell me-2" style="color:var(--teal-primary)"></i>Thông Báo Hệ Thống &amp; Phản Hồi
+            </h5>
+            <div class="small text-muted">Cập nhật sự cố đang xử lý, lịch bảo trì và phản hồi từ đội ngũ IT</div>
+          </div>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+        </div>
+        <div class="modal-body p-4">
+          <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+            <span id="notifCenterSummary" class="small text-muted fw-600">Đang đồng bộ thông báo...</span>
+            <div class="d-flex gap-2 flex-wrap">
+              <button type="button" class="btn btn-sm btn-outline-secondary" onclick="markAllNotificationsRead()">
+                <i class="fa-solid fa-check-double me-1"></i>Đánh dấu đã đọc
+              </button>
+              <button type="button" class="btn btn-sm btn-outline-teal" onclick="modals['modalNotificationsCenter']?.hide(); openSubscribeModal();">
+                <i class="fa-regular fa-envelope me-1"></i>Đăng ký nhận Email
+              </button>
+            </div>
+          </div>
+          <div id="notificationsFeedList" class="d-flex flex-column gap-2"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 9C. Modal: Lịch Sử Báo Cáo Sự Cố Đã Gửi Của Sinh Viên -->
+  <div class="modal fade" id="modalMyReports" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+      <div class="modal-content utc-modal">
+        <div class="modal-header">
+          <div>
+            <h5 class="modal-title fw-700 mb-0">
+              <i class="fa-solid fa-clipboard-list me-2" style="color:var(--teal-primary)"></i>Báo Cáo Sự Cố Đã Gửi Của Tôi
+            </h5>
+            <div class="small text-muted">Theo dõi tiến độ xử lý FIFO và ghi chú phản hồi từ Trung tâm CNTT</div>
+          </div>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+        </div>
+        <div class="modal-body p-4">
+          <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+            <div class="btn-group btn-group-sm" role="group" aria-label="Lọc trạng thái báo cáo">
+              <button type="button" class="btn btn-outline-teal active myrep-filter-btn" data-filter="all" onclick="setMyReportFilter('all', this)">Tất cả</button>
+              <button type="button" class="btn btn-outline-teal myrep-filter-btn" data-filter="pending" onclick="setMyReportFilter('pending', this)">Chờ xử lý</button>
+              <button type="button" class="btn btn-outline-teal myrep-filter-btn" data-filter="in_progress" onclick="setMyReportFilter('in_progress', this)">Đang xử lý</button>
+              <button type="button" class="btn btn-outline-teal myrep-filter-btn" data-filter="resolved" onclick="setMyReportFilter('resolved', this)">Đã hoàn thành</button>
+            </div>
+            <div class="d-flex gap-2">
+              <button type="button" class="btn btn-sm btn-outline-secondary" onclick="loadMyReports(true)">
+                <i class="fa-solid fa-rotate-right me-1"></i>Làm mới
+              </button>
+              <button type="button" class="btn btn-sm btn-warning fw-600 text-dark" onclick="modals['modalMyReports']?.hide(); openUserReportingModal();">
+                <i class="fa-solid fa-plus me-1"></i>Gửi báo cáo mới
+              </button>
+            </div>
+          </div>
+          <div id="myReportsSummaryRow" class="small text-muted mb-3"></div>
+          <div id="myReportsContainer" class="d-flex flex-column gap-3"></div>
+        </div>
       </div>
     </div>
   </div>
@@ -1233,6 +1346,10 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
           <a class="nav-link text-dark" href="#" onclick="openMaintenancesModal(); return false;"><i
               class="fa-solid fa-screwdriver-wrench me-2 text-warning"></i>Kế hoạch Bảo trì</a>
         </li>
+        <li class="nav-item">
+          <a class="nav-link text-dark" href="#" onclick="openMyReportsModal(); return false;"><i
+              class="fa-solid fa-clipboard-list me-2 text-success"></i>Báo cáo đã gửi</a>
+        </li>
         <?php if ($adminRole === 'admin'): ?>
         <li class="nav-item">
           <a class="nav-link text-dark" href="admin/index.php"><i class="fa-solid fa-gauge-high me-2 text-primary"></i>Trang Quản trị Hệ thống</a>
@@ -1263,7 +1380,7 @@ $outerDashOffset    = round($outerCircumference * (1 - min(1.0, max(0.0, $avgUpt
   <!-- Bootstrap 5 Bundle JS -->
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <!-- Application JS -->
-  <script src="assets/js/app.js?v=4.2"></script>
+  <script src="assets/js/app.js?v=4.3"></script>
   <!-- AI Assistant Chatbot JS -->
   <script src="assets/js/ai_chat.js?v=3.0"></script>
   <script>

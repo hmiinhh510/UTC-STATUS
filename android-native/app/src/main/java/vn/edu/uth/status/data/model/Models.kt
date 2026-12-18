@@ -321,3 +321,41 @@ data class AdminDashboardResponse(
     val maintenances: List<MaintenanceDto> = emptyList(),
     val error: String? = null
 )
+
+data class MyReportCountsDto(
+    val total: Int = 0,
+    val pending: Int = 0,
+    @SerializedName("in_progress") val inProgress: Int = 0,
+    val resolved: Int = 0,
+    val rejected: Int = 0
+)
+
+data class MyReportDto(
+    val id: Int = 0,
+    @SerializedName("fifo_rank") val fifoRank: String = "-",
+    @SerializedName("is_unresolved") val isUnresolved: Boolean = true,
+    @SerializedName("student_code") val studentCode: String = "",
+    @SerializedName("reporter_name") val reporterName: String = "",
+    @SerializedName("reporter_email") val reporterEmail: String = "",
+    @SerializedName("service_id") val serviceId: Int? = null,
+    @SerializedName("service_name") val serviceName: String = "Hệ thống chung",
+    val location: String = "",
+    val title: String = "",
+    val description: String = "",
+    @SerializedName("screenshot_data") val screenshotData: String? = null,
+    @SerializedName("has_screenshot") val hasScreenshot: Boolean = false,
+    val severity: String = "medium",
+    @SerializedName("severity_label") val severityLabel: String = "",
+    val status: String = "pending",
+    @SerializedName("status_label") val statusLabel: String = "",
+    @SerializedName("admin_note") val adminNote: String = "",
+    @SerializedName("created_at") val createdAt: String = "",
+    @SerializedName("created_at_fmt") val createdAtFmt: String = ""
+)
+
+data class MyReportsResponse(
+    val success: Boolean = false,
+    val counts: MyReportCountsDto = MyReportCountsDto(),
+    val reports: List<MyReportDto> = emptyList(),
+    val error: String? = null
+)

@@ -17,6 +17,7 @@ require_once __DIR__ . '/auth_guard.php';
 
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../config/service_status.php';
+require_once __DIR__ . '/../config/account_expiry.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Access-Control-Allow-Origin: *');
@@ -46,6 +47,7 @@ const STATUS_LABELS = [
 try {
     $pdo = Database::getInstance();
     $pdo->exec("SET NAMES utf8mb4");
+    purgeExpiredStudentAccounts($pdo);
 
     // 1. Fetch groups & services
     $stmtGroups = $pdo->prepare('SELECT id, name, description, sort_order FROM service_groups ORDER BY sort_order ASC, id ASC');

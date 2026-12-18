@@ -39,6 +39,8 @@ document.addEventListener('DOMContentLoaded', () => {
     'modalRealtimeOverview',
     'modalUptimeHistory',
     'modalUserReport',
+    'modalNotificationsCenter',
+    'modalMyReports',
     'modalCommander',
     'modalCreateIncidentQuick',
     'modalCreateMaintenanceQuick'
@@ -52,6 +54,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Initial Data Load
   loadStatusData();
+  refreshNotificationsAndMyReports();
 
   // Polling & Countdown
   startPolling();
@@ -65,7 +68,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   document.getElementById('btnNavBell')?.addEventListener('click', (e) => {
     e.preventDefault();
-    openSubscribeModal();
+    openNotificationsModal();
   });
 
   document.getElementById('cardIncidentAction')?.addEventListener('click', () => {
@@ -460,17 +463,8 @@ function renderMetricCards(data) {
   const maintNum = document.getElementById('metricMaintenancesCount');
   if (maintNum) maintNum.textContent = data.summary.upcoming_maintenances_count;
 
-  // Nav badge
-  const badge = document.getElementById('navBellBadge');
-  if (badge) {
-    const totalAlerts = data.summary.active_incidents_count + data.summary.in_progress_count;
-    if (totalAlerts > 0) {
-      badge.textContent = totalAlerts;
-      badge.classList.remove('d-none');
-    } else {
-      badge.classList.add('d-none');
-    }
-  }
+  // Nav badge synced with live notifications center
+  updateNotificationBellBadge();
 }
 
 // ══════════════════════════════════════════════════════════════
@@ -632,6 +626,21 @@ const STATUS_PAGE_FEATURES = [
     tooltip: 'Báo cáo sự cố: Gửi phản ánh lỗi trực tiếp đến đội ngũ IT',
     actionRoute: '#user-reporting',
     handler: 'openUserReportingModal'
+  },
+  {
+    id: 'my-reports',
+    code: 'MY_REPORTS',
+    title: 'My Reports',
+    subtitle: 'Báo cáo đã gửi',
+    description: 'Theo dõi trạng thái xử lý FIFO, ghi chú phản hồi IT và ảnh đính kèm các sự cố bạn đã gửi.',
+    icon: 'fa-clipboard-list',
+    iconColor: '#0f6e66',
+    status: 'operational',
+    badgeColor: '#22c55e',
+    badgeText: '',
+    tooltip: 'Xem lại lịch sử các báo cáo sự cố đã gửi của bạn',
+    actionRoute: '#my-reports',
+    handler: 'openMyReportsModal'
   },
   {
     id: 'admin-commander',
@@ -1342,17 +1351,21 @@ async function handleUserReportSubmit(e) {
       feedback.innerHTML = `
         <div class="alert alert-success mt-3 mb-0">
           <p class="fw-700 mb-2"><i class="fa-solid fa-circle-check me-2" aria-hidden="true"></i>Đã tiếp nhận báo cáo sự cố</p>
-          <dl class="row small mb-0">
+          <dl class="row small mb-2">
             <dt class="col-sm-4">Mã báo cáo</dt><dd class="col-sm-8 fw-700">#${escHtml(json.report_id)}</dd>
             <dt class="col-sm-4">Trạng thái</dt><dd class="col-sm-8">${escHtml(statusLabel)}</dd>
             <dt class="col-sm-4">Dịch vụ</dt><dd class="col-sm-8 mb-0">${escHtml(json.service_name)}</dd>
           </dl>
+          <button type="button" class="btn btn-sm btn-outline-success fw-600" onclick="modals['modalUserReport']?.hide(); openMyReportsModal();">
+            <i class="fa-solid fa-clipboard-list me-1"></i>Xem danh sách báo cáo đã gửi
+          </button>
         </div>`;
       document.getElementById('formUserReport').reset();
       resetReportScreenshot();
       syncReportLocationVisibility();
       document.getElementById('repFields').hidden = true;
       btn.hidden = true;
+      refreshNotificationsAndMyReports();
     } else {
       feedback.innerHTML = `<div class="alert alert-danger py-2 small">${escHtml(json.error || 'Lỗi khi gửi báo cáo.')}</div>`;
     }
@@ -2089,6 +2102,7 @@ function startPolling() {
   clearInterval(pollTimer);
   pollTimer = setInterval(async () => {
     await loadStatusData();
+    await refreshNotificationsAndMyReports();
     startCountdown();
   }, POLL_INTERVAL);
 }
@@ -2200,13 +2214,8 @@ function handleMobileNavAction(key, btnEl) {
     return;
   }
   if (key === 'alerts') {
-    if (typeof openAlertsSubscribeModal === 'function') {
-      openAlertsSubscribeModal();
-    } else {
-      const subEl = document.getElementById('modalSubscribe');
-      if (subEl && window.bootstrap && bootstrap.Modal) {
-        bootstrap.Modal.getOrCreateInstance(subEl).show();
-      }
+    if (typeof openNotificationsModal === 'function') {
+      openNotificationsModal();
     }
     return;
   }
@@ -2218,6 +2227,308 @@ function handleMobileNavAction(key, btnEl) {
 }
 
 window.handleMobileNavAction = handleMobileNavAction;
+
+// ══════════════════════════════════════════════════════════════
+//  NOTIFICATIONS CENTER & MY SUBMITTED REPORTS (Items 5 & 9)
+// ══════════════════════════════════════════════════════════════
+const NOTIF_READ_STORAGE_KEY = 'uth_read_notifications_v1';
+let cachedNotifications = [];
+let cachedMyReports = [];
+let cachedMyReportCounts = { total: 0, pending: 0, in_progress: 0, resolved: 0, rejected: 0 };
+let currentMyReportFilter = 'all';
+
+function getReadNotificationSet() {
+  try {
+    const raw = localStorage.getItem(NOTIF_READ_STORAGE_KEY);
+    const arr = raw ? JSON.parse(raw) : [];
+    return new Set(Array.isArray(arr) ? arr : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function saveReadNotificationSet(setObj) {
+  try {
+    localStorage.setItem(NOTIF_READ_STORAGE_KEY, JSON.stringify(Array.from(setObj).slice(-120)));
+  } catch {}
+}
+
+function buildFallbackNotifications() {
+  if (!systemData) return [];
+  const items = [];
+  (systemData.active_incidents || []).forEach((inc) => {
+    items.push({
+      id: `inc_${inc.id}_${inc.status || 'open'}`,
+      category: 'incident',
+      title: `Sự cố hệ thống: ${inc.title || 'Sự cố CNTT'}`,
+      message: (inc.affected_services ? `Ảnh hưởng: ${inc.affected_services}. ` : '') + 'Đội ngũ CNTT đang xử lý.',
+      level: 'danger',
+      time_fmt: inc.started_at || '',
+      action: 'openIncidentsModal',
+      action_lbl: 'Xem sự cố'
+    });
+  });
+  (systemData.upcoming_maintenances || []).forEach((m) => {
+    const isLive = m.status === 'in_progress';
+    items.push({
+      id: `maint_${m.id}_${m.status || 'scheduled'}`,
+      category: 'maintenance',
+      title: `${isLive ? 'Đang bảo trì' : 'Lịch bảo trì sắp tới'}: ${m.title || ''}`,
+      message: m.affected_services ? `Phạm vi: ${m.affected_services}` : (m.description || ''),
+      level: 'warning',
+      time_fmt: m.scheduled_at || '',
+      action: 'openMaintenancesModal',
+      action_lbl: 'Xem bảo trì'
+    });
+  });
+  return items;
+}
+
+function updateNotificationBellBadge() {
+  const badge = document.getElementById('navBellBadge');
+  if (!badge) return;
+
+  const items = cachedNotifications.length ? cachedNotifications : buildFallbackNotifications();
+  const readSet = getReadNotificationSet();
+  const unreadCount = items.filter((n) => !readSet.has(String(n.id))).length;
+
+  if (unreadCount > 0) {
+    badge.textContent = unreadCount > 99 ? '99+' : String(unreadCount);
+    badge.classList.remove('d-none');
+  } else {
+    badge.classList.add('d-none');
+  }
+
+  const myRepBadge = document.getElementById('sidebarBadge-my-reports');
+  if (myRepBadge) {
+    const total = Number(cachedMyReportCounts.total || cachedMyReports.length || 0);
+    if (total > 0) {
+      myRepBadge.textContent = String(total);
+      myRepBadge.classList.remove('d-none');
+    } else {
+      myRepBadge.classList.add('d-none');
+    }
+  }
+}
+
+async function refreshNotificationsAndMyReports() {
+  try {
+    const res = await fetch(`${API_BASE}/my_reports.php?include_notifications=1`);
+    if (!res.ok) return null;
+    const json = await res.json();
+    if (!json || !json.success) return null;
+
+    cachedMyReports = Array.isArray(json.reports) ? json.reports : [];
+    cachedMyReportCounts = json.counts || cachedMyReportCounts;
+    if (Array.isArray(json.notifications)) {
+      cachedNotifications = json.notifications;
+    }
+    updateNotificationBellBadge();
+    return json;
+  } catch {
+    updateNotificationBellBadge();
+    return null;
+  }
+}
+
+function renderNotificationsCenter() {
+  const listEl = document.getElementById('notificationsFeedList');
+  const summaryEl = document.getElementById('notifCenterSummary');
+  if (!listEl) return;
+
+  const items = cachedNotifications.length ? cachedNotifications : buildFallbackNotifications();
+  const readSet = getReadNotificationSet();
+  const unreadCount = items.filter((n) => !readSet.has(String(n.id))).length;
+
+  if (summaryEl) {
+    summaryEl.textContent = items.length
+      ? `${items.length} thông báo (${unreadCount} chưa đọc)`
+      : 'Hiện chưa có thông báo mới.';
+  }
+
+  if (!items.length) {
+    listEl.innerHTML = `
+      <div class="text-center py-4 text-muted">
+        <i class="fa-regular fa-bell-slash fa-2x mb-2 opacity-50"></i>
+        <div>Mọi hệ thống đang ổn định và chưa có thông báo mới nào.</div>
+      </div>`;
+    return;
+  }
+
+  const levelMeta = {
+    danger: { icon: 'fa-triangle-exclamation text-danger', pill: 'bg-danger-subtle text-danger' },
+    warning: { icon: 'fa-screwdriver-wrench text-warning', pill: 'bg-warning-subtle text-warning-emphasis' },
+    success: { icon: 'fa-circle-check text-success', pill: 'bg-success-subtle text-success' },
+    info: { icon: 'fa-circle-info text-primary', pill: 'bg-primary-subtle text-primary' },
+    secondary: { icon: 'fa-ban text-secondary', pill: 'bg-secondary-subtle text-secondary' }
+  };
+
+  listEl.innerHTML = items.map((n) => {
+    const isUnread = !readSet.has(String(n.id));
+    const meta = levelMeta[n.level] || levelMeta.info;
+    const actionBtn = (n.action && typeof window[n.action] === 'function')
+      ? `<button type="button" class="btn btn-xs btn-outline-teal fw-600 text-nowrap" onclick="triggerNotificationAction('${escHtml(n.id)}', '${escHtml(n.action)}')">${escHtml(n.action_lbl || 'Xem chi tiết')}</button>`
+      : '';
+
+    return `
+      <div class="p-3 rounded-3 border ${isUnread ? 'border-primary-subtle bg-body-tertiary' : ''}">
+        <div class="d-flex align-items-start justify-content-between gap-2">
+          <div class="d-flex align-items-start gap-2 min-w-0">
+            <div class="mt-1"><i class="fa-solid ${meta.icon}"></i></div>
+            <div class="min-w-0">
+              <div class="fw-700 small d-flex align-items-center flex-wrap gap-2">
+                <span>${escHtml(n.title || '')}</span>
+                ${isUnread ? '<span class="badge bg-primary" style="font-size:0.65rem">Mới</span>' : ''}
+              </div>
+              <div class="small text-muted mt-1">${escHtml(n.message || '')}</div>
+              ${n.time_fmt ? `<div class="text-muted mt-1" style="font-size:0.75rem"><i class="fa-regular fa-clock me-1"></i>${escHtml(n.time_fmt)}</div>` : ''}
+            </div>
+          </div>
+          ${actionBtn}
+        </div>
+      </div>`;
+  }).join('');
+}
+
+function triggerNotificationAction(notifId, fnName) {
+  const readSet = getReadNotificationSet();
+  readSet.add(String(notifId));
+  saveReadNotificationSet(readSet);
+  updateNotificationBellBadge();
+  modals['modalNotificationsCenter']?.hide();
+  if (typeof window[fnName] === 'function') {
+    window[fnName]();
+  }
+}
+
+function markAllNotificationsRead() {
+  const items = cachedNotifications.length ? cachedNotifications : buildFallbackNotifications();
+  const readSet = getReadNotificationSet();
+  items.forEach((n) => readSet.add(String(n.id)));
+  saveReadNotificationSet(readSet);
+  updateNotificationBellBadge();
+  renderNotificationsCenter();
+}
+
+async function openNotificationsModal() {
+  const listEl = document.getElementById('notificationsFeedList');
+  if (listEl && !cachedNotifications.length) {
+    listEl.innerHTML = '<div class="text-center py-4"><i class="fa-solid fa-spinner fa-spin fa-2x text-teal"></i></div>';
+  }
+  const modalEl = document.getElementById('modalNotificationsCenter');
+  if (modals['modalNotificationsCenter']) {
+    modals['modalNotificationsCenter'].show();
+  } else if (modalEl && window.bootstrap && bootstrap.Modal) {
+    bootstrap.Modal.getOrCreateInstance(modalEl).show();
+  }
+
+  await refreshNotificationsAndMyReports();
+  renderNotificationsCenter();
+}
+
+function setMyReportFilter(filterKey, btnEl) {
+  currentMyReportFilter = filterKey || 'all';
+  document.querySelectorAll('#modalMyReports .myrep-filter-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.getAttribute('data-filter') === currentMyReportFilter);
+  });
+  renderMyReportsList();
+}
+
+function renderMyReportsList() {
+  const container = document.getElementById('myReportsContainer');
+  const summaryEl = document.getElementById('myReportsSummaryRow');
+  if (!container) return;
+
+  const c = cachedMyReportCounts || { total: 0, pending: 0, in_progress: 0, resolved: 0 };
+  if (summaryEl) {
+    summaryEl.innerHTML = `Tổng: <strong>${c.total || 0}</strong> báo cáo &bull; Chờ xử lý: <strong>${c.pending || 0}</strong> &bull; Đang xử lý: <strong>${c.in_progress || 0}</strong> &bull; Đã hoàn thành: <strong class="text-success">${c.resolved || 0}</strong>`;
+  }
+
+  const filtered = cachedMyReports.filter((r) => {
+    if (currentMyReportFilter === 'all') return true;
+    if (currentMyReportFilter === 'in_progress') {
+      return ['in_progress', 'triaged', 'confirmed'].includes(r.status);
+    }
+    return r.status === currentMyReportFilter;
+  });
+
+  if (!filtered.length) {
+    container.innerHTML = `
+      <div class="text-center py-5 text-muted border rounded-3">
+        <i class="fa-regular fa-folder-open fa-2x mb-2 opacity-50"></i>
+        <div class="fw-600 mb-1">Chưa có báo cáo sự cố nào trong mục này</div>
+        <div class="small mb-3">Bạn có thể gửi báo cáo sự cố để đội ngũ CNTT tiếp nhận theo thứ tự FIFO.</div>
+        <button type="button" class="btn btn-sm btn-warning fw-600 text-dark" onclick="modals['modalMyReports']?.hide(); openUserReportingModal();">
+          <i class="fa-solid fa-plus me-1"></i>Tạo báo cáo sự cố ngay
+        </button>
+      </div>`;
+    return;
+  }
+
+  container.innerHTML = filtered.map((r) => {
+    const fifoBadge = r.is_unresolved && r.fifo_rank && r.fifo_rank !== '-'
+      ? `<span class="badge bg-dark-subtle text-dark-emphasis border">FIFO ${escHtml(r.fifo_rank)}</span>`
+      : '';
+    const noteHtml = r.admin_note
+      ? `<div class="mt-2 p-2 rounded border border-success-subtle bg-success-subtle small">
+           <strong><i class="fa-solid fa-comment-dots me-1 text-success"></i>Phản hồi từ Trung tâm CNTT:</strong>
+           <div class="mt-1">${escHtml(r.admin_note)}</div>
+         </div>`
+      : '';
+    const shotHtml = (r.has_screenshot && r.screenshot_data && String(r.screenshot_data).startsWith('data:image/'))
+      ? `<div class="mt-2">
+           <img src="${r.screenshot_data}" alt="Ảnh chụp báo cáo #${r.id}" class="img-fluid rounded border" style="max-height: 160px; object-fit: contain;" />
+         </div>`
+      : '';
+
+    return `
+      <div class="p-3 rounded-3 border">
+        <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
+          <div class="d-flex align-items-center flex-wrap gap-2">
+            <span class="fw-800 text-teal">#${escHtml(r.id)}</span>
+            ${fifoBadge}
+            <span class="badge ${escHtml(r.status_badge_class || 'bg-secondary')}">${escHtml(r.status_label || r.status)}</span>
+            <span class="badge ${escHtml(r.severity_badge_class || 'bg-light text-dark')}">Mức độ: ${escHtml(r.severity_label || r.severity)}</span>
+          </div>
+          <span class="small text-muted"><i class="fa-regular fa-clock me-1"></i>${escHtml(r.created_at_fmt || r.created_at || '')}</span>
+        </div>
+        <h6 class="fw-700 mb-1">${escHtml(r.title || '')}</h6>
+        <div class="small text-muted mb-2">
+          <i class="fa-solid fa-server me-1"></i><strong>${escHtml(r.service_name || 'Hệ thống chung')}</strong>
+          ${r.location ? ` &bull; <i class="fa-solid fa-location-dot me-1"></i>${escHtml(r.location)}` : ''}
+        </div>
+        <p class="small mb-0">${escHtml(r.description || '')}</p>
+        ${shotHtml}
+        ${noteHtml}
+      </div>`;
+  }).join('');
+}
+
+async function loadMyReports(showSpinner = false) {
+  const container = document.getElementById('myReportsContainer');
+  if (showSpinner && container) {
+    container.innerHTML = '<div class="text-center py-4"><i class="fa-solid fa-spinner fa-spin fa-2x text-teal"></i></div>';
+  }
+  await refreshNotificationsAndMyReports();
+  renderMyReportsList();
+}
+
+async function openMyReportsModal() {
+  const modalEl = document.getElementById('modalMyReports');
+  if (modals['modalMyReports']) {
+    modals['modalMyReports'].show();
+  } else if (modalEl && window.bootstrap && bootstrap.Modal) {
+    bootstrap.Modal.getOrCreateInstance(modalEl).show();
+  }
+  await loadMyReports(!cachedMyReports.length);
+}
+
+window.openNotificationsModal = openNotificationsModal;
+window.markAllNotificationsRead = markAllNotificationsRead;
+window.triggerNotificationAction = triggerNotificationAction;
+window.openMyReportsModal = openMyReportsModal;
+window.loadMyReports = loadMyReports;
+window.setMyReportFilter = setMyReportFilter;
 
 (function initPwaMobileExperience() {
   let deferredInstallPrompt = null;

@@ -473,15 +473,6 @@ function renderMaintenanceLockPage(
     .btn-refresh:hover {
       background: var(--uth-teal-dark);
     }
-    .admin-link {
-      font-size: 13px;
-      font-weight: 600;
-      color: var(--uth-teal);
-      text-decoration: none;
-    }
-    .admin-link:hover {
-      text-decoration: underline;
-    }
   </style>
 </head>
 <body>
@@ -529,7 +520,6 @@ HTML;
     echo <<<HTML
     <div class="actions-row">
       <button type="button" class="btn-refresh" onclick="window.location.reload()">Tải lại trang</button>
-      <a class="admin-link" href="{$safeAdminUrl}">Đăng nhập Quản trị viên</a>
     </div>
   </main>
   <script>

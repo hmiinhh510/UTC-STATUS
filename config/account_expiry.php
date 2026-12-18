@@ -76,7 +76,7 @@ function purgeExpiredStudentAccounts(PDO $pdo): array
              WHERE role = 'student'
                AND (
                  (expires_at IS NOT NULL AND expires_at <= NOW())
-                 OR (expires_at IS NULL AND created_at <= DATE_SUB(NOW(), INTERVAL " . STUDENT_ACCOUNT_LIFETIME_YEARS . " YEAR))
+                 OR created_at <= DATE_SUB(NOW(), INTERVAL " . STUDENT_ACCOUNT_LIFETIME_YEARS . " YEAR)
                )"
         );
         $expired = $stmt ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
@@ -84,7 +84,21 @@ function purgeExpiredStudentAccounts(PDO $pdo): array
             return ['deleted_count' => 0, 'usernames' => []];
         }
 
+        $hasMobileTokensTable = false;
+        try {
+            $chkTok = $pdo->query(
+                "SELECT 1 FROM information_schema.tables
+                 WHERE table_schema = DATABASE() AND table_name = 'mobile_api_tokens' LIMIT 1"
+            );
+            $hasMobileTokensTable = (bool) ($chkTok && $chkTok->fetchColumn() !== false);
+        } catch (Throwable $ignore) {
+            $hasMobileTokensTable = false;
+        }
+
         $deletedUsernames = [];
+        $delTokens = $hasMobileTokensTable
+            ? $pdo->prepare('DELETE FROM mobile_api_tokens WHERE user_id = :id')
+            : null;
         $delReset = $pdo->prepare('DELETE FROM password_reset_requests WHERE user_id = :id');
         $delOtp   = $pdo->prepare('DELETE FROM auth_otps WHERE user_id = :id OR email = :email');
         $delUser  = $pdo->prepare("DELETE FROM users WHERE id = :id AND role = 'student'");
@@ -95,6 +109,9 @@ function purgeExpiredStudentAccounts(PDO $pdo): array
             $email = (string) ($row['email'] ?? '');
             if ($uid <= 0) {
                 continue;
+            }
+            if ($delTokens !== null) {
+                $delTokens->execute([':id' => $uid]);
             }
             $delReset->execute([':id' => $uid]);
             $delOtp->execute([':id' => $uid, ':email' => $email]);

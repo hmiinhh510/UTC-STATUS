@@ -69,6 +69,7 @@ try {
     $pdo = Database::getInstance();
     $pdo->exec('SET NAMES utf8mb4');
 
+    purgeExpiredStudentAccounts($pdo);
     authenticateBearerToken($pdo);
 
     if (empty($_SESSION['admin_id'])) {

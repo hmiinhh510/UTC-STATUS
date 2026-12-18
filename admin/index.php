@@ -1966,16 +1966,16 @@ $aiSettings = loadAiSettings();
           <?php if ($adminRole === 'admin'): ?>
             <?php $isTopLocked = !empty($siteLockState['locked']); ?>
             <form method="POST" action="index.php" class="d-inline"
-                  onsubmit="return confirm('<?= $isTopLocked ? 'Mở khóa tổng để sinh viên và người dùng truy cập lại bình thường?' : 'Bật KHÓA TỔNG toàn trang sinh viên/công khai ngay lập tức? Người dùng truy cập sẽ thấy thông báo hệ thống đang bảo trì (HTTP 503).' ?>');">
+                  onsubmit="return confirm('<?= $isTopLocked ? 'Tắt chế độ Bảo trì để sinh viên và người dùng truy cập lại bình thường?' : 'Bật chế độ BẢO TRÌ toàn trang sinh viên/công khai ngay lập tức? Người dùng truy cập sẽ thấy thông báo hệ thống đang bảo trì (HTTP 503).' ?>');">
               <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>" />
               <input type="hidden" name="action" value="update_maintenance_lock" />
               <input type="hidden" name="lock_mode" value="<?= $isTopLocked ? 'unlock_now' : 'lock_now' ?>" />
               <button type="submit" id="btnTopbarMasterLock"
                       class="btn btn-sm <?= $isTopLocked ? 'btn-danger' : 'btn-outline-danger' ?> fw-700 d-inline-flex align-items-center gap-1"
-                      title="<?= $isTopLocked ? 'Đang bật Khóa tổng bảo trì — Bấm để mở khóa lại trang' : 'Khóa tổng ngay toàn bộ đường link công khai khi bảo trì hệ thống' ?>">
-                <i class="fa-solid <?= $isTopLocked ? 'fa-lock-open' : 'fa-lock' ?>"></i>
-                <span class="d-none d-sm-inline"><?= $isTopLocked ? 'Đang Khóa tổng (Mở)' : 'Khóa tổng' ?></span>
-                <span class="d-sm-none"><?= $isTopLocked ? 'Mở khóa' : 'Khóa' ?></span>
+                      title="<?= $isTopLocked ? 'Hệ thống đang bảo trì — Bấm để tắt bảo trì và mở lại trang' : 'Bật chế độ bảo trì ngay cho toàn bộ đường link công khai' ?>">
+                <i class="fa-solid <?= $isTopLocked ? 'fa-circle-check' : 'fa-screwdriver-wrench' ?>"></i>
+                <span class="d-none d-sm-inline"><?= $isTopLocked ? 'Đang bảo trì (Tắt)' : 'Bảo trì' ?></span>
+                <span class="d-sm-none"><?= $isTopLocked ? 'Tắt bảo trì' : 'Bảo trì' ?></span>
               </button>
             </form>
           <?php endif; ?>
@@ -3047,7 +3047,7 @@ $aiSettings = loadAiSettings();
                   </span>
                 </div>
               </div>
-              <div style="position:relative; height: 320px;">
+              <div style="position:relative; height: 350px;">
                 <canvas id="uptimeChart"></canvas>
               </div>
             </div>
@@ -3358,18 +3358,32 @@ $aiSettings = loadAiSettings();
                     <tr><th>Thời Gian</th><th>Dịch Vụ</th><th>Chuyển Đổi</th><th>Lý Do / Người Đổi</th></tr>
                   </thead>
                   <tbody>
+                    <?php
+                    $statusHistoryViMap = [
+                        'operational'    => ['label' => 'Hoạt động tốt',      'badge' => 'bg-success-subtle text-success border border-success-subtle'],
+                        'degraded'       => ['label' => 'Hiệu năng giảm',     'badge' => 'bg-warning-subtle text-warning-emphasis border border-warning-subtle'],
+                        'partial_outage' => ['label' => 'Gián đoạn một phần', 'badge' => 'bg-warning-subtle text-warning-emphasis border border-warning-subtle'],
+                        'major_outage'   => ['label' => 'Sự cố nghiêm trọng', 'badge' => 'bg-danger-subtle text-danger border border-danger-subtle'],
+                        'maintenance'    => ['label' => 'Đang bảo trì',       'badge' => 'bg-info-subtle text-info-emphasis border border-info-subtle'],
+                    ];
+                    ?>
                     <?php if (empty($statusHistory)): ?>
                       <tr><td colspan="4" class="text-center py-4 text-muted">Chưa có thay đổi nào.</td></tr>
-                    <?php else: foreach ($statusHistory as $sh): ?>
+                    <?php else: foreach ($statusHistory as $sh):
+                      $oldRaw = (string) ($sh['old_status'] ?? '');
+                      $newRaw = (string) ($sh['new_status'] ?? '');
+                      $oldVi  = $statusHistoryViMap[$oldRaw] ?? ['label' => $oldRaw, 'badge' => 'bg-secondary-subtle text-secondary-emphasis border'];
+                      $newVi  = $statusHistoryViMap[$newRaw] ?? ['label' => $newRaw, 'badge' => 'bg-primary-subtle text-primary-emphasis border'];
+                    ?>
                       <tr class="status-history-row"
                           data-history-id="<?= (int)$sh['id'] ?>"
-                          data-search="<?= htmlspecialchars(mb_strtolower(($sh['service_name'] ?? '') . ' ' . ($sh['old_status'] ?? '') . ' ' . ($sh['new_status'] ?? '') . ' ' . ($sh['reason'] ?? '') . ' ' . ($sh['changer_name'] ?? ''))) ?>">
+                          data-search="<?= htmlspecialchars(mb_strtolower(($sh['service_name'] ?? '') . ' ' . $oldRaw . ' ' . $oldVi['label'] . ' ' . $newRaw . ' ' . $newVi['label'] . ' ' . ($sh['reason'] ?? '') . ' ' . ($sh['changer_name'] ?? ''))) ?>">
                         <td class="text-muted"><?= date('d/m H:i', strtotime($sh['created_at'])) ?></td>
                         <td><strong><?= htmlspecialchars($sh['service_name'] ?? "#{$sh['service_id']}") ?></strong></td>
                         <td>
-                          <span class="badge bg-secondary"><?= $sh['old_status'] ?></span>
+                          <span class="badge <?= $oldVi['badge'] ?>"><?= htmlspecialchars($oldVi['label']) ?></span>
                           <i class="fa-solid fa-arrow-right mx-1 fa-xs"></i>
-                          <span class="badge bg-primary"><?= $sh['new_status'] ?></span>
+                          <span class="badge <?= $newVi['badge'] ?>"><?= htmlspecialchars($newVi['label']) ?></span>
                         </td>
                         <td>
                           <div class="text-truncate" style="max-width:140px"><?= htmlspecialchars($sh['reason'] ?? '') ?></div>
@@ -3400,13 +3414,10 @@ $aiSettings = loadAiSettings();
               <p class="text-muted small mb-0">Quản trị danh sách tài khoản sinh viên/quản trị và xử lý các yêu cầu quên mật khẩu của sinh viên.</p>
             </div>
             <div class="d-flex align-items-center flex-wrap gap-2">
-              <form method="POST" action="index.php" class="d-inline" onsubmit="return confirm('Kiểm tra và xóa tất cả tài khoản Sinh viên đã quá hạn sử dụng 6 năm?');">
-                <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>" />
-                <input type="hidden" name="action" value="purge_expired_students" />
-                <button type="submit" class="btn btn-sm btn-outline-danger" title="Tài khoản sinh viên có hạn sử dụng 6 năm kể từ ngày tạo">
-                  <i class="fa-solid fa-broom me-1"></i>Dọn TK hết hạn (&gt;6 năm)
-                </button>
-              </form>
+              <span class="badge bg-success-subtle text-success border border-success-subtle py-2 px-3 fw-600"
+                    title="Hệ thống tự động xóa các tài khoản sinh viên đã tồn tại từ 6 năm trở lên">
+                <i class="fa-solid fa-clock-rotate-left me-1"></i>Tự động xóa TK SV từ 6 năm
+              </span>
               <button type="button" class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#modalCreateUser" style="background-color:var(--teal-primary);border-color:var(--teal-primary)">
                 <i class="fa-solid fa-user-plus me-1"></i>Thêm Tài Khoản Mới
               </button>
@@ -4778,8 +4789,27 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
   <!-- Chart.js Config & Modal Helpers -->
   <script>
   document.addEventListener('DOMContentLoaded', () => {
-    const labels = <?= json_encode(array_column($analyticsData, 'name')) ?>;
+    const rawLabels = <?= json_encode(array_column($analyticsData, 'name')) ?>;
     const uptimes = <?= json_encode(array_column($analyticsData, 'uptime_pct')) ?>;
+    const wrapServiceChartLabel = (name) => {
+      const words = String(name || '').trim().split(/\s+/);
+      if (words.length <= 1 || String(name || '').length <= 13) return name;
+      const lines = [];
+      let cur = '';
+      words.forEach((w) => {
+        if ((cur + ' ' + w).trim().length <= 14) {
+          cur = (cur + ' ' + w).trim();
+        } else {
+          if (cur) lines.push(cur);
+          cur = w;
+        }
+      });
+      if (cur) lines.push(cur);
+      return lines.length > 2 ? [lines[0], lines.slice(1).join(' ')] : lines;
+    };
+    const wrappedLabels = rawLabels.map(wrapServiceChartLabel);
+    const minUptimeVal = uptimes.length ? Math.min(...uptimes.map(Number)) : 99;
+    const yAxisMin = minUptimeVal < 98 ? Math.max(0, Math.floor(minUptimeVal - 1)) : 98;
     const isDarkTheme = () => document.documentElement.getAttribute('data-theme') === 'dark';
     const chartGridColor = 'rgba(148, 163, 184, 0.18)';
     const chartTickColor = '#94a3b8';
@@ -4789,13 +4819,13 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
       new Chart(ctxUptime, {
         type: 'bar',
         data: {
-          labels: labels,
+          labels: wrappedLabels,
           datasets: [{
             label: 'Tỷ lệ Uptime (%)',
             data: uptimes,
             backgroundColor: uptimes.map(v => v >= 99.5 ? '#007a78' : (v >= 98.0 ? '#f59e0b' : '#ef4444')),
             borderRadius: 6,
-            barThickness: 26,
+            maxBarThickness: 30,
           }]
         },
         options: {
@@ -4808,6 +4838,10 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
               padding: 10,
               cornerRadius: 8,
               callbacks: {
+                title: function(items) {
+                  if (!items || !items.length) return '';
+                  return rawLabels[items[0].dataIndex] || '';
+                },
                 label: function(context) {
                   return ' Độ sẵn sàng: ' + context.parsed.y + '% (Chu kỳ 90 ngày)';
                 }
@@ -4816,11 +4850,11 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
           },
           scales: {
             y: {
-              min: 98.0,
-              max: 100.2,
+              min: yAxisMin,
+              max: 100,
               ticks: {
                 color: chartTickColor,
-                callback: function(val) { return val + '%'; },
+                callback: function(val) { return Number(val).toFixed(val % 1 === 0 ? 0 : 1) + '%'; },
                 font: { size: 11 }
               },
               grid: {
@@ -4831,6 +4865,11 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
               grid: { display: false },
               ticks: {
                 color: chartTickColor,
+                autoSkip: false,
+                maxRotation: 0,
+                minRotation: 0,
+                align: 'center',
+                padding: 6,
                 font: { size: 11, weight: '600' }
               }
             }
@@ -5301,6 +5340,13 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
   }
 
   function exportStatusHistoryCsv() {
+    const statusLabelMap = {
+      operational: 'Hoạt động tốt',
+      degraded: 'Hiệu năng giảm',
+      partial_outage: 'Gián đoạn một phần',
+      major_outage: 'Sự cố nghiêm trọng',
+      maintenance: 'Đang bảo trì'
+    };
     const histData = <?= json_encode($statusHistory, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
     const visibleIds = new Set(
       Array.from(document.querySelectorAll('#statusHistoryTable tbody tr.status-history-row'))
@@ -5313,8 +5359,8 @@ Nhấn "Kiểm Tra" để xem kết quả phản hồi của Trợ lý AI và đ
         sh.id || '',
         sh.created_at || '',
         sh.service_name || `#${sh.service_id}`,
-        sh.old_status || '',
-        sh.new_status || '',
+        statusLabelMap[sh.old_status] || sh.old_status || '',
+        statusLabelMap[sh.new_status] || sh.new_status || '',
         sh.reason || '',
         sh.changer_name || 'System'
       ]);

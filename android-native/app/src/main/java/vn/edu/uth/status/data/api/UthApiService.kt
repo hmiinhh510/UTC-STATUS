@@ -62,6 +62,11 @@ interface UthApiService {
         @Body body: ReportIncidentRequest
     ): Response<ReportIncidentResponse>
 
+    @GET("api/my_reports.php")
+    suspend fun getMyReports(
+        @Query("status") status: String = "all"
+    ): Response<MyReportsResponse>
+
     @POST("api/subscribe.php")
     suspend fun subscribe(
         @Body body: SubscribeRequest

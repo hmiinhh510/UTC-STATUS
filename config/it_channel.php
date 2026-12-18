@@ -1,21 +1,25 @@
 <?php
 /**
- * UTH STATUS – Kênh Tiếp Nhận Thông Báo Tự Động Từ Bộ Phận CNTT Nhà Trường
+ * UTH STATUS – Kênh Tiếp Nhận Thông Báo Tự Động Từ Phòng Ban IT Nhà Trường
  * File: config/it_channel.php
  *
- * Cho phép hệ thống giám sát / phòng CNTT (NOC, Zabbix, Portal CNTT, Email Relay)
- * đẩy thông báo trực tiếp qua Inbound API có xác thực X-IT-Channel-Key,
- * tương tự mô hình tiếp nhận báo cáo từ sinh viên nhưng ở chiều ngược lại (Bộ phận CNTT -> Admin & Sinh viên).
+ * Luồng vận hành chuẩn:
+ *  1. Phòng ban IT (Zabbix/NOC/Cổng Phòng IT) gửi thông báo Sự cố, Bảo trì hoặc Hoàn thành về Admin UTH STATUS.
+ *  2. Admin xem bản tin trong mục "Kênh Tin CNTT" và bấm 1 chạm:
+ *     - "Công bố Sự cố": Tạo sự cố chính thức & cập nhật trạng thái dịch vụ.
+ *     - "Lên lịch Bảo trì": Tạo kế hoạch bảo trì (sắp tới / đang bảo trì) cho dịch vụ.
+ *     - "Khôi phục bình thường" (khi Phòng IT báo Hoàn thành): Đóng sự cố, hoàn tất lịch bảo trì & đưa dịch vụ về "Hoạt động tốt".
  */
 
 declare(strict_types=1);
 
 require_once __DIR__ . '/maintenance_lock.php';
+require_once __DIR__ . '/service_status.php';
 
 const IT_CHANNEL_CONFIG_KEY = 'it_channel_inbound_config';
 
 /**
- * Đảm bảo bảng `it_channel_announcements` tồn tại mà không gây implicit commit trong transaction test.
+ * Đảm bảo bảng `it_channel_announcements` tồn tại đầy đủ cột nghiệp vụ mà không gây implicit commit trong transaction test.
  */
 function ensureItChannelAnnouncementsTable(PDO $pdo): bool
 {
@@ -29,41 +33,73 @@ function ensureItChannelAnnouncementsTable(PDO $pdo): bool
             "SELECT 1 FROM information_schema.tables
              WHERE table_schema = DATABASE() AND table_name = 'it_channel_announcements' LIMIT 1"
         );
-        if ($chk && $chk->fetchColumn() !== false) {
+        $tableExists = ($chk && $chk->fetchColumn() !== false);
+
+        if (!$tableExists) {
+            if ($pdo->inTransaction()) {
+                return false;
+            }
+            $pdo->exec(
+                "CREATE TABLE IF NOT EXISTS `it_channel_announcements` (
+                    `id`                    INT UNSIGNED NOT NULL AUTO_INCREMENT,
+                    `source_channel`        VARCHAR(60)  NOT NULL DEFAULT 'webhook',
+                    `source_name`           VARCHAR(120) NOT NULL DEFAULT 'Phòng ban IT UTH',
+                    `category`              ENUM('notice','warning','outage','maintenance','recovery') NOT NULL DEFAULT 'notice',
+                    `priority`              ENUM('low','normal','high','urgent') NOT NULL DEFAULT 'normal',
+                    `service_id`            INT UNSIGNED DEFAULT NULL,
+                    `title`                 VARCHAR(220) NOT NULL,
+                    `content`               TEXT         NOT NULL,
+                    `scheduled_at`          DATETIME     DEFAULT NULL,
+                    `expected_end`          DATETIME     DEFAULT NULL,
+                    `external_ref`          VARCHAR(120) DEFAULT NULL,
+                    `status`                ENUM('new','published','archived') NOT NULL DEFAULT 'new',
+                    `published_to_students` TINYINT(1)   NOT NULL DEFAULT 0,
+                    `action_taken`          VARCHAR(50)  DEFAULT NULL,
+                    `linked_incident_id`    INT UNSIGNED DEFAULT NULL,
+                    `linked_maintenance_id` INT UNSIGNED DEFAULT NULL,
+                    `created_by`            INT UNSIGNED DEFAULT NULL,
+                    `processed_by`          INT UNSIGNED DEFAULT NULL,
+                    `created_at`            DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    `updated_at`            DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                    PRIMARY KEY (`id`),
+                    UNIQUE KEY `uq_it_channel_ext_ref` (`external_ref`),
+                    KEY `idx_it_channel_status` (`status`, `published_to_students`, `created_at`),
+                    KEY `idx_it_channel_service` (`service_id`),
+                    CONSTRAINT `fk_it_channel_service`
+                        FOREIGN KEY (`service_id`) REFERENCES `services` (`id`)
+                        ON DELETE SET NULL ON UPDATE CASCADE
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+            );
             $ensured = true;
             return true;
         }
 
-        if ($pdo->inTransaction()) {
-            return false;
+        // Bổ sung các cột mới nếu bảng đã được tạo từ phiên bản trước
+        $colStmt = $pdo->query(
+            "SELECT column_name FROM information_schema.columns
+             WHERE table_schema = DATABASE() AND table_name = 'it_channel_announcements'"
+        );
+        $existingCols = $colStmt ? array_map('strtolower', $colStmt->fetchAll(PDO::FETCH_COLUMN)) : [];
+        $neededCols = [
+            'scheduled_at'          => 'DATETIME DEFAULT NULL AFTER `content`',
+            'expected_end'          => 'DATETIME DEFAULT NULL AFTER `scheduled_at`',
+            'action_taken'          => 'VARCHAR(50) DEFAULT NULL AFTER `published_to_students`',
+            'linked_incident_id'    => 'INT UNSIGNED DEFAULT NULL AFTER `action_taken`',
+            'linked_maintenance_id' => 'INT UNSIGNED DEFAULT NULL AFTER `linked_incident_id`',
+        ];
+        $alterParts = [];
+        foreach ($neededCols as $col => $def) {
+            if (!in_array($col, $existingCols, true)) {
+                $alterParts[] = "ADD COLUMN `{$col}` {$def}";
+            }
+        }
+        if ($alterParts !== []) {
+            if ($pdo->inTransaction()) {
+                return false;
+            }
+            $pdo->exec('ALTER TABLE `it_channel_announcements` ' . implode(', ', $alterParts));
         }
 
-        $pdo->exec(
-            "CREATE TABLE IF NOT EXISTS `it_channel_announcements` (
-                `id`                    INT UNSIGNED NOT NULL AUTO_INCREMENT,
-                `source_channel`        VARCHAR(60)  NOT NULL DEFAULT 'webhook',
-                `source_name`           VARCHAR(120) NOT NULL DEFAULT 'Trung tâm CNTT UTH',
-                `category`              ENUM('notice','warning','outage','maintenance','recovery') NOT NULL DEFAULT 'notice',
-                `priority`              ENUM('low','normal','high','urgent') NOT NULL DEFAULT 'normal',
-                `service_id`            INT UNSIGNED DEFAULT NULL,
-                `title`                 VARCHAR(220) NOT NULL,
-                `content`               TEXT         NOT NULL,
-                `external_ref`          VARCHAR(120) DEFAULT NULL,
-                `status`                ENUM('new','published','archived') NOT NULL DEFAULT 'published',
-                `published_to_students` TINYINT(1)   NOT NULL DEFAULT 1,
-                `created_by`            INT UNSIGNED DEFAULT NULL,
-                `processed_by`          INT UNSIGNED DEFAULT NULL,
-                `created_at`            DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                `updated_at`            DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-                PRIMARY KEY (`id`),
-                UNIQUE KEY `uq_it_channel_ext_ref` (`external_ref`),
-                KEY `idx_it_channel_status` (`status`, `published_to_students`, `created_at`),
-                KEY `idx_it_channel_service` (`service_id`),
-                CONSTRAINT `fk_it_channel_service`
-                    FOREIGN KEY (`service_id`) REFERENCES `services` (`id`)
-                    ON DELETE SET NULL ON UPDATE CASCADE
-            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
-        );
         $ensured = true;
         return true;
     } catch (Throwable $e) {
@@ -73,7 +109,7 @@ function ensureItChannelAnnouncementsTable(PDO $pdo): bool
 }
 
 /**
- * Sinh hoặc đọc cấu hình Kênh tiếp nhận tin Bộ phận CNTT từ bảng `site_settings`.
+ * Sinh hoặc đọc cấu hình Kênh tiếp nhận tin Phòng ban IT từ bảng `site_settings`.
  *
  * @return array{enabled:bool, auto_publish_trusted:bool, webhook_key:string}
  */
@@ -82,7 +118,7 @@ function getItChannelConfig(PDO $pdo): array
     $fallbackKey = hash('sha256', 'uth-status-it-channel-' . (defined('DB_NAME') ? DB_NAME : 'uth'));
     $defaults = [
         'enabled'              => true,
-        'auto_publish_trusted' => true,
+        'auto_publish_trusted' => false,
         'webhook_key'          => substr($fallbackKey, 0, 32),
     ];
 
@@ -99,13 +135,12 @@ function getItChannelConfig(PDO $pdo): array
             if (is_array($decoded)) {
                 return [
                     'enabled'              => isset($decoded['enabled']) ? (bool) $decoded['enabled'] : true,
-                    'auto_publish_trusted' => isset($decoded['auto_publish_trusted']) ? (bool) $decoded['auto_publish_trusted'] : true,
+                    'auto_publish_trusted' => isset($decoded['auto_publish_trusted']) ? (bool) $decoded['auto_publish_trusted'] : false,
                     'webhook_key'          => !empty($decoded['webhook_key']) ? (string) $decoded['webhook_key'] : $defaults['webhook_key'],
                 ];
             }
         }
 
-        // Khởi tạo cấu hình mặc định nếu chưa tồn tại (trừ khi đang ở giữa transaction)
         if (!$pdo->inTransaction()) {
             $defaults['webhook_key'] = bin2hex(random_bytes(16));
             saveItChannelConfig($pdo, $defaults, null);
@@ -118,7 +153,7 @@ function getItChannelConfig(PDO $pdo): array
 }
 
 /**
- * Lưu cấu hình kênh tiếp nhận tin Bộ phận CNTT.
+ * Lưu cấu hình kênh tiếp nhận tin Phòng ban IT.
  *
  * @return array{enabled:bool, auto_publish_trusted:bool, webhook_key:string}
  */
@@ -128,7 +163,7 @@ function saveItChannelConfig(PDO $pdo, array $cfg, ?int $userId = null): array
 
     $clean = [
         'enabled'              => isset($cfg['enabled']) ? (bool) $cfg['enabled'] : true,
-        'auto_publish_trusted' => isset($cfg['auto_publish_trusted']) ? (bool) $cfg['auto_publish_trusted'] : true,
+        'auto_publish_trusted' => isset($cfg['auto_publish_trusted']) ? (bool) $cfg['auto_publish_trusted'] : false,
         'webhook_key'          => trim((string) ($cfg['webhook_key'] ?? '')),
     ];
     if ($clean['webhook_key'] === '') {
@@ -151,7 +186,7 @@ function saveItChannelConfig(PDO $pdo, array $cfg, ?int $userId = null): array
 }
 
 /**
- * Nhãn tiếng Việt cho loại tin, mức độ và trạng thái Kênh CNTT.
+ * Nhãn tiếng Việt cho loại tin, mức độ, trạng thái và hành động xử lý của Admin.
  *
  * @return array<string, string>
  */
@@ -159,14 +194,15 @@ function mapItAnnouncementMeta(array $row): array
 {
     $cat = (string) ($row['category'] ?? 'notice');
     $pri = (string) ($row['priority'] ?? 'normal');
-    $st  = (string) ($row['status'] ?? 'published');
+    $st  = (string) ($row['status'] ?? 'new');
+    $act = (string) ($row['action_taken'] ?? '');
 
     $catMap = [
-        'notice'      => ['label' => 'Thông báo chung', 'badge' => 'bg-primary-subtle text-primary border border-primary-subtle', 'level' => 'info'],
-        'warning'     => ['label' => 'Cảnh báo sớm',    'badge' => 'bg-warning-subtle text-warning-emphasis border border-warning-subtle', 'level' => 'warning'],
-        'outage'      => ['label' => 'Sự cố từ CNTT',   'badge' => 'bg-danger-subtle text-danger border border-danger-subtle', 'level' => 'danger'],
-        'maintenance' => ['label' => 'Lịch bảo trì',    'badge' => 'bg-warning-subtle text-warning-emphasis border border-warning-subtle', 'level' => 'warning'],
-        'recovery'    => ['label' => 'Đã khôi phục',    'badge' => 'bg-success-subtle text-success border border-success-subtle', 'level' => 'success'],
+        'notice'      => ['label' => 'Thông báo chung',      'badge' => 'bg-primary-subtle text-primary border border-primary-subtle', 'level' => 'info'],
+        'warning'     => ['label' => 'Cảnh báo sớm',         'badge' => 'bg-warning-subtle text-warning-emphasis border border-warning-subtle', 'level' => 'warning'],
+        'outage'      => ['label' => 'Báo Sự cố từ IT',      'badge' => 'bg-danger-subtle text-danger border border-danger-subtle', 'level' => 'danger'],
+        'maintenance' => ['label' => 'Đề xuất Bảo trì IT',   'badge' => 'bg-warning-subtle text-warning-emphasis border border-warning-subtle', 'level' => 'warning'],
+        'recovery'    => ['label' => 'IT báo Đã hoàn thành', 'badge' => 'bg-success-subtle text-success border border-success-subtle', 'level' => 'success'],
     ];
     $priMap = [
         'low'    => ['label' => 'Thấp',        'badge' => 'bg-secondary-subtle text-secondary-emphasis'],
@@ -175,14 +211,31 @@ function mapItAnnouncementMeta(array $row): array
         'urgent' => ['label' => 'Khẩn cấp',    'badge' => 'bg-danger text-white'],
     ];
     $stMap = [
-        'new'       => ['label' => 'Mới nhận (Chờ duyệt)', 'badge' => 'bg-warning text-dark'],
-        'published' => ['label' => 'Đã phát hành SV',      'badge' => 'bg-success'],
-        'archived'  => ['label' => 'Đã lưu trữ',           'badge' => 'bg-secondary'],
+        'new'       => ['label' => 'Chờ Admin xử lý', 'badge' => 'bg-warning text-dark'],
+        'published' => ['label' => 'Đã công bố / Đang mở', 'badge' => 'bg-primary'],
+        'archived'  => ['label' => 'Đã hoàn tất / Lưu trữ', 'badge' => 'bg-secondary'],
+    ];
+    $actMap = [
+        'incident_created'     => 'Đã công bố Sự cố',
+        'maintenance_created'  => 'Đã lên Lịch bảo trì',
+        'restored_operational' => 'Đã khôi phục bình thường',
+        'published_notice'     => 'Đã đăng bản tin SV',
     ];
 
     $cm = $catMap[$cat] ?? $catMap['notice'];
     $pm = $priMap[$pri] ?? $priMap['normal'];
-    $sm = $stMap[$st] ?? $stMap['published'];
+    $sm = $stMap[$st] ?? $stMap['new'];
+    $actLabel = $actMap[$act] ?? '';
+
+    if ($act === 'restored_operational') {
+        $sm = ['label' => 'Đã khôi phục bình thường', 'badge' => 'bg-success'];
+    } elseif ($act === 'incident_created') {
+        $sm = ['label' => 'Đã công bố Sự cố', 'badge' => 'bg-danger'];
+    } elseif ($act === 'maintenance_created') {
+        $sm = ['label' => 'Đã lên Lịch bảo trì', 'badge' => 'bg-warning text-dark'];
+    } elseif (((int) ($row['published_to_students'] ?? 0)) === 1 && $st === 'published') {
+        $sm = ['label' => 'Đã phát hành SV', 'badge' => 'bg-success'];
+    }
 
     return [
         'category_label' => $cm['label'],
@@ -192,28 +245,39 @@ function mapItAnnouncementMeta(array $row): array
         'priority_badge' => $pm['badge'],
         'status_label'   => $sm['label'],
         'status_badge'   => $sm['badge'],
+        'action_label'   => $actLabel,
     ];
 }
 
+function normalizeItChannelDatetime(mixed $raw): ?string
+{
+    $str = trim((string) ($raw ?? ''));
+    if ($str === '') {
+        return null;
+    }
+    $ts = strtotime($str);
+    return $ts !== false ? date('Y-m-d H:i:s', $ts) : null;
+}
+
 /**
- * Tiếp nhận một thông báo đến từ Bộ phận CNTT (hoặc nguồn giám sát ngoài) và lưu vào hệ thống.
+ * Tiếp nhận một thông báo đến từ Phòng ban IT (hoặc công cụ giám sát ngoài) đưa vào hàng chờ Admin.
  *
  * @return array{ok:bool, error?:string, id?:int, status?:string, published_to_students?:bool, deduplicated?:bool}
  */
-function ingestItChannelAnnouncement(PDO $pdo, array $input, ?int $actorId = null, string $actorName = 'IT Channel'): array
+function ingestItChannelAnnouncement(PDO $pdo, array $input, ?int $actorId = null, string $actorName = 'Phòng ban IT UTH'): array
 {
     if (!ensureItChannelAnnouncementsTable($pdo)) {
-        return ['ok' => false, 'error' => 'Bảng lưu trữ thông báo Bộ phận CNTT chưa sẵn sàng.'];
+        return ['ok' => false, 'error' => 'Bảng lưu trữ thông báo Phòng ban IT chưa sẵn sàng.'];
     }
 
     $title   = trim((string) ($input['title'] ?? ''));
     $content = trim((string) ($input['content'] ?? ($input['message'] ?? '')));
     if ($title === '' || $content === '') {
-        return ['ok' => false, 'error' => 'Vui lòng cung cấp đầy đủ tiêu đề và nội dung thông báo từ Bộ phận CNTT.'];
+        return ['ok' => false, 'error' => 'Vui lòng cung cấp đầy đủ tiêu đề và nội dung thông báo từ Phòng ban IT.'];
     }
 
-    $sourceChannel = substr(trim((string) ($input['source_channel'] ?? 'it_webhook')), 0, 60) ?: 'it_webhook';
-    $sourceName    = substr(trim((string) ($input['source_name'] ?? 'Bộ phận CNTT UTH')), 0, 120) ?: 'Bộ phận CNTT UTH';
+    $sourceChannel = substr(trim((string) ($input['source_channel'] ?? 'it_department')), 0, 60) ?: 'it_department';
+    $sourceName    = substr(trim((string) ($input['source_name'] ?? 'Phòng ban IT UTH')), 0, 120) ?: 'Phòng ban IT UTH';
 
     $category = strtolower(trim((string) ($input['category'] ?? 'notice')));
     if (!in_array($category, ['notice', 'warning', 'outage', 'maintenance', 'recovery'], true)) {
@@ -242,6 +306,9 @@ function ingestItChannelAnnouncement(PDO $pdo, array $input, ?int $actorId = nul
         }
     }
 
+    $scheduledAt = normalizeItChannelDatetime($input['scheduled_at'] ?? null);
+    $expectedEnd = normalizeItChannelDatetime($input['expected_end'] ?? null);
+
     $externalRef = trim((string) ($input['external_ref'] ?? ''));
     $externalRef = $externalRef !== '' ? substr($externalRef, 0, 120) : null;
 
@@ -262,6 +329,7 @@ function ingestItChannelAnnouncement(PDO $pdo, array $input, ?int $actorId = nul
                 'UPDATE it_channel_announcements
                  SET source_channel = :sc, source_name = :sn, category = :cat, priority = :pri,
                      service_id = :sid, title = :title, content = :content,
+                     scheduled_at = :sched, expected_end = :eend,
                      status = :st, published_to_students = :pub, updated_at = NOW()
                  WHERE id = :id'
             );
@@ -273,6 +341,8 @@ function ingestItChannelAnnouncement(PDO $pdo, array $input, ?int $actorId = nul
                 ':sid'     => $serviceId,
                 ':title'   => substr($title, 0, 220),
                 ':content' => $content,
+                ':sched'   => $scheduledAt,
+                ':eend'    => $expectedEnd,
                 ':st'      => $status,
                 ':pub'     => $publishedFlag,
                 ':id'      => $existingId,
@@ -289,8 +359,8 @@ function ingestItChannelAnnouncement(PDO $pdo, array $input, ?int $actorId = nul
 
     $ins = $pdo->prepare(
         'INSERT INTO it_channel_announcements
-         (source_channel, source_name, category, priority, service_id, title, content, external_ref, status, published_to_students, created_by, processed_by, created_at, updated_at)
-         VALUES (:sc, :sn, :cat, :pri, :sid, :title, :content, :eref, :st, :pub, :cby, :pby, NOW(), NOW())'
+         (source_channel, source_name, category, priority, service_id, title, content, scheduled_at, expected_end, external_ref, status, published_to_students, action_taken, created_by, processed_by, created_at, updated_at)
+         VALUES (:sc, :sn, :cat, :pri, :sid, :title, :content, :sched, :eend, :eref, :st, :pub, :act, :cby, :pby, NOW(), NOW())'
     );
     $ins->execute([
         ':sc'      => $sourceChannel,
@@ -300,9 +370,12 @@ function ingestItChannelAnnouncement(PDO $pdo, array $input, ?int $actorId = nul
         ':sid'     => $serviceId,
         ':title'   => substr($title, 0, 220),
         ':content' => $content,
+        ':sched'   => $scheduledAt,
+        ':eend'    => $expectedEnd,
         ':eref'    => $externalRef,
         ':st'      => $status,
         ':pub'     => $publishedFlag,
+        ':act'     => $autoPublish ? 'published_notice' : null,
         ':cby'     => $actorId,
         ':pby'     => $autoPublish ? $actorId : null,
     ]);
@@ -318,7 +391,7 @@ function ingestItChannelAnnouncement(PDO $pdo, array $input, ?int $actorId = nul
             ':uid'     => $actorId,
             ':uname'   => substr($actorName !== '' ? $actorName : $sourceName, 0, 80),
             ':tid'     => $newId,
-            ':details' => "Nhận thông báo CNTT [#{$newId}] từ {$sourceName} ({$sourceChannel}): {$title}",
+            ':details' => "Nhận thông báo Phòng ban IT [#{$newId}] ({$category}): {$title}",
             ':ip'      => substr((string) $ip, 0, 45),
         ]);
     } catch (Throwable $e) {
@@ -332,4 +405,418 @@ function ingestItChannelAnnouncement(PDO $pdo, array $input, ?int $actorId = nul
         'published_to_students' => $publishedFlag === 1,
         'deduplicated'          => false,
     ];
+}
+
+/**
+ * Admin bấm "Công bố Sự cố" từ thông báo Phòng ban IT -> Tạo bản ghi `incidents`, cập nhật trạng thái dịch vụ và đánh dấu tin đã xử lý.
+ *
+ * @return array{ok:bool, error?:string, incident_id?:int, service_ids?:int[]}
+ */
+function publishIncidentFromItAnnouncement(PDO $pdo, int $announcementId, int $adminId, string $adminName, array $overrides = []): array
+{
+    if (!ensureItChannelAnnouncementsTable($pdo)) {
+        return ['ok' => false, 'error' => 'Bảng Kênh Tin CNTT chưa sẵn sàng.'];
+    }
+
+    $stmt = $pdo->prepare('SELECT * FROM it_channel_announcements WHERE id = :id LIMIT 1');
+    $stmt->execute([':id' => $announcementId]);
+    $row = $stmt->fetch(PDO::FETCH_ASSOC);
+    if (!$row) {
+        return ['ok' => false, 'error' => "Không tìm thấy thông báo Phòng ban IT #{$announcementId}."];
+    }
+
+    $title = trim((string) ($overrides['title'] ?? $row['title'] ?? ''));
+    $message = trim((string) ($overrides['message'] ?? $row['content'] ?? ''));
+    if ($title === '' || $message === '') {
+        return ['ok' => false, 'error' => 'Thiếu tiêu đề hoặc nội dung công bố sự cố.'];
+    }
+
+    $severity = strtolower(trim((string) ($overrides['severity'] ?? '')));
+    if (!in_array($severity, ['minor', 'major', 'critical'], true)) {
+        $pri = (string) ($row['priority'] ?? 'normal');
+        $severity = match ($pri) {
+            'urgent' => 'critical',
+            'high'   => 'major',
+            default  => 'minor',
+        };
+    }
+
+    $incStatus = strtolower(trim((string) ($overrides['incident_status'] ?? 'investigating')));
+    if (!in_array($incStatus, ['investigating', 'identified', 'monitoring'], true)) {
+        $incStatus = 'investigating';
+    }
+
+    $serviceIds = [];
+    if (!empty($overrides['service_ids']) && is_array($overrides['service_ids'])) {
+        $serviceIds = array_values(array_unique(array_filter(array_map('intval', $overrides['service_ids']), fn($id) => $id > 0)));
+    } elseif (!empty($overrides['service_id'])) {
+        $serviceIds = [(int) $overrides['service_id']];
+    } elseif (!empty($row['service_id'])) {
+        $serviceIds = [(int) $row['service_id']];
+    }
+    if ($serviceIds === []) {
+        return ['ok' => false, 'error' => 'Vui lòng chọn ít nhất 1 dịch vụ bị ảnh hưởng để công bố sự cố.'];
+    }
+
+    $ownsTx = !$pdo->inTransaction();
+    if ($ownsTx) {
+        $pdo->beginTransaction();
+    }
+
+    try {
+        $insInc = $pdo->prepare(
+            'INSERT INTO incidents (title, severity, status, started_at, created_by, created_at, updated_at)
+             VALUES (:title, :sev, :st, NOW(), :cby, NOW(), NOW())'
+        );
+        $insInc->execute([
+            ':title' => substr($title, 0, 200),
+            ':sev'   => $severity,
+            ':st'    => $incStatus,
+            ':cby'   => $adminId,
+        ]);
+        $incidentId = (int) $pdo->lastInsertId();
+
+        $insUpd = $pdo->prepare(
+            'INSERT INTO incident_updates (incident_id, status, message, created_by, created_at)
+             VALUES (:iid, :st, :msg, :cby, NOW())'
+        );
+        $insUpd->execute([
+            ':iid' => $incidentId,
+            ':st'  => $incStatus,
+            ':msg' => $message,
+            ':cby' => $adminId,
+        ]);
+
+        $insLink = $pdo->prepare('INSERT INTO incident_services (incident_id, service_id) VALUES (:iid, :sid)');
+        foreach ($serviceIds as $sid) {
+            $insLink->execute([':iid' => $incidentId, ':sid' => $sid]);
+            reconcileServiceStatus(
+                $pdo,
+                $sid,
+                $adminId,
+                "Công bố sự cố #{$incidentId} từ thông báo Phòng IT #{$announcementId}"
+            );
+        }
+
+        $alsoPublishFeed = !empty($overrides['also_publish_feed']) ? 1 : 0;
+        $upIt = $pdo->prepare(
+            'UPDATE it_channel_announcements
+             SET status = "published", published_to_students = :pub,
+                 action_taken = "incident_created", linked_incident_id = :iid,
+                 processed_by = :pby, updated_at = NOW()
+             WHERE id = :id'
+        );
+        $upIt->execute([
+            ':pub' => $alsoPublishFeed,
+            ':iid' => $incidentId,
+            ':pby' => $adminId,
+            ':id'  => $announcementId,
+        ]);
+
+        if ($ownsTx) {
+            $pdo->commit();
+        }
+
+        try {
+            $ip = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
+            $pdo->prepare(
+                'INSERT INTO activity_logs (user_id, username, action, target_type, target_id, details, ip_address, created_at)
+                 VALUES (:uid, :uname, "it_channel_publish_incident", "incident", :tid, :det, :ip, NOW())'
+            )->execute([
+                ':uid'   => $adminId,
+                ':uname' => $adminName,
+                ':tid'   => $incidentId,
+                ':det'   => "Admin công bố sự cố #{$incidentId} từ thông báo Phòng IT #{$announcementId}: {$title}",
+                ':ip'    => substr((string) $ip, 0, 45),
+            ]);
+        } catch (Throwable $ignore) {
+        }
+
+        return ['ok' => true, 'incident_id' => $incidentId, 'service_ids' => $serviceIds];
+    } catch (Throwable $e) {
+        if ($ownsTx && $pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        error_log('[IT Channel Publish Incident Error] ' . $e->getMessage());
+        return ['ok' => false, 'error' => 'Không thể công bố sự cố từ thông báo CNTT.'];
+    }
+}
+
+/**
+ * Admin bấm "Lên lịch Bảo trì" từ thông báo Phòng ban IT -> Tạo bản ghi `maintenances`, cập nhật dịch vụ nếu đang bảo trì ngay.
+ *
+ * @return array{ok:bool, error?:string, maintenance_id?:int, service_ids?:int[]}
+ */
+function scheduleMaintenanceFromItAnnouncement(PDO $pdo, int $announcementId, int $adminId, string $adminName, array $overrides = []): array
+{
+    if (!ensureItChannelAnnouncementsTable($pdo)) {
+        return ['ok' => false, 'error' => 'Bảng Kênh Tin CNTT chưa sẵn sàng.'];
+    }
+
+    $stmt = $pdo->prepare('SELECT * FROM it_channel_announcements WHERE id = :id LIMIT 1');
+    $stmt->execute([':id' => $announcementId]);
+    $row = $stmt->fetch(PDO::FETCH_ASSOC);
+    if (!$row) {
+        return ['ok' => false, 'error' => "Không tìm thấy thông báo Phòng ban IT #{$announcementId}."];
+    }
+
+    $title = trim((string) ($overrides['title'] ?? $row['title'] ?? ''));
+    $desc  = trim((string) ($overrides['description'] ?? $row['content'] ?? ''));
+    if ($title === '') {
+        return ['ok' => false, 'error' => 'Thiếu tiêu đề lịch bảo trì.'];
+    }
+
+    $sched = normalizeItChannelDatetime($overrides['scheduled_at'] ?? $row['scheduled_at'] ?? null) ?: date('Y-m-d H:i:s');
+    $eend  = normalizeItChannelDatetime($overrides['expected_end'] ?? $row['expected_end'] ?? null) ?: date('Y-m-d H:i:s', strtotime($sched . ' +2 hours'));
+    if (strtotime($eend) <= strtotime($sched)) {
+        $eend = date('Y-m-d H:i:s', strtotime($sched . ' +1 hour'));
+    }
+
+    $mStatus = strtolower(trim((string) ($overrides['maintenance_status'] ?? 'in_progress')));
+    if (!in_array($mStatus, ['scheduled', 'in_progress'], true)) {
+        $mStatus = 'scheduled';
+    }
+
+    $serviceIds = [];
+    if (!empty($overrides['service_ids']) && is_array($overrides['service_ids'])) {
+        $serviceIds = array_values(array_unique(array_filter(array_map('intval', $overrides['service_ids']), fn($id) => $id > 0)));
+    } elseif (!empty($overrides['service_id'])) {
+        $serviceIds = [(int) $overrides['service_id']];
+    } elseif (!empty($row['service_id'])) {
+        $serviceIds = [(int) $row['service_id']];
+    }
+
+    $ownsTx = !$pdo->inTransaction();
+    if ($ownsTx) {
+        $pdo->beginTransaction();
+    }
+
+    try {
+        $insM = $pdo->prepare(
+            'INSERT INTO maintenances (title, description, status, scheduled_at, expected_end, created_by, created_at, updated_at)
+             VALUES (:title, :desc, :st, :sched, :eend, :cby, NOW(), NOW())'
+        );
+        $insM->execute([
+            ':title' => substr($title, 0, 200),
+            ':desc'  => $desc,
+            ':st'    => $mStatus,
+            ':sched' => $sched,
+            ':eend'  => $eend,
+            ':cby'   => $adminId,
+        ]);
+        $maintId = (int) $pdo->lastInsertId();
+
+        $insLink = $pdo->prepare('INSERT INTO maintenance_services (maintenance_id, service_id) VALUES (:mid, :sid)');
+        foreach ($serviceIds as $sid) {
+            $insLink->execute([':mid' => $maintId, ':sid' => $sid]);
+            if ($mStatus === 'in_progress') {
+                reconcileServiceStatus(
+                    $pdo,
+                    $sid,
+                    $adminId,
+                    "Chuyển bảo trì theo lịch #{$maintId} từ thông báo Phòng IT #{$announcementId}"
+                );
+            }
+        }
+
+        $alsoPublishFeed = !empty($overrides['also_publish_feed']) ? 1 : 0;
+        $upIt = $pdo->prepare(
+            'UPDATE it_channel_announcements
+             SET status = "published", published_to_students = :pub,
+                 action_taken = "maintenance_created", linked_maintenance_id = :mid,
+                 processed_by = :pby, updated_at = NOW()
+             WHERE id = :id'
+        );
+        $upIt->execute([
+            ':pub' => $alsoPublishFeed,
+            ':mid' => $maintId,
+            ':pby' => $adminId,
+            ':id'  => $announcementId,
+        ]);
+
+        if ($ownsTx) {
+            $pdo->commit();
+        }
+
+        try {
+            $ip = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
+            $pdo->prepare(
+                'INSERT INTO activity_logs (user_id, username, action, target_type, target_id, details, ip_address, created_at)
+                 VALUES (:uid, :uname, "it_channel_schedule_maintenance", "maintenance", :tid, :det, :ip, NOW())'
+            )->execute([
+                ':uid'   => $adminId,
+                ':uname' => $adminName,
+                ':tid'   => $maintId,
+                ':det'   => "Admin tạo lịch bảo trì #{$maintId} ({$mStatus}) từ thông báo Phòng IT #{$announcementId}: {$title}",
+                ':ip'    => substr((string) $ip, 0, 45),
+            ]);
+        } catch (Throwable $ignore) {
+        }
+
+        return ['ok' => true, 'maintenance_id' => $maintId, 'service_ids' => $serviceIds];
+    } catch (Throwable $e) {
+        if ($ownsTx && $pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        error_log('[IT Channel Schedule Maintenance Error] ' . $e->getMessage());
+        return ['ok' => false, 'error' => 'Không thể lên lịch bảo trì từ thông báo CNTT.'];
+    }
+}
+
+/**
+ * Khi Phòng ban IT gửi thông báo Hoàn thành -> Admin bấm "Khôi phục bình thường":
+ * Đóng các sự cố đang mở & hoàn tất các lịch bảo trì đang chạy/sắp tới của dịch vụ tương ứng, rồi đưa dịch vụ về "Hoạt động tốt".
+ *
+ * @return array{ok:bool, error?:string, resolved_incidents?:int, completed_maintenances?:int, restored_services?:int}
+ */
+function restoreNormalFromItAnnouncement(PDO $pdo, int $announcementId, int $adminId, string $adminName, array $overrides = []): array
+{
+    if (!ensureItChannelAnnouncementsTable($pdo)) {
+        return ['ok' => false, 'error' => 'Bảng Kênh Tin CNTT chưa sẵn sàng.'];
+    }
+
+    $stmt = $pdo->prepare('SELECT * FROM it_channel_announcements WHERE id = :id LIMIT 1');
+    $stmt->execute([':id' => $announcementId]);
+    $row = $stmt->fetch(PDO::FETCH_ASSOC);
+    if (!$row) {
+        return ['ok' => false, 'error' => "Không tìm thấy thông báo Phòng ban IT #{$announcementId}."];
+    }
+
+    $targetServiceId = !empty($overrides['service_id'])
+        ? (int) $overrides['service_id']
+        : (!empty($row['service_id']) ? (int) $row['service_id'] : null);
+    $resolutionNote = trim((string) ($overrides['note'] ?? $row['content'] ?? ''));
+    if ($resolutionNote === '') {
+        $resolutionNote = 'Phòng ban IT đã xác nhận hoàn tất xử lý. Hệ thống hoạt động bình thường trở lại.';
+    }
+
+    $ownsTx = !$pdo->inTransaction();
+    if ($ownsTx) {
+        $pdo->beginTransaction();
+    }
+
+    try {
+        // 1. Tìm sự cố đang mở liên quan tới dịch vụ (hoặc toàn hệ thống nếu không gắn service_id cụ thể)
+        $openIncidents = [];
+        if ($targetServiceId !== null) {
+            $incStmt = $pdo->prepare(
+                "SELECT DISTINCT i.id FROM incidents i
+                 INNER JOIN incident_services isc ON isc.incident_id = i.id
+                 WHERE isc.service_id = :sid AND i.status <> 'resolved'"
+            );
+            $incStmt->execute([':sid' => $targetServiceId]);
+            $openIncidents = array_map('intval', $incStmt->fetchAll(PDO::FETCH_COLUMN));
+        } else {
+            $incStmt = $pdo->query("SELECT id FROM incidents WHERE status <> 'resolved'");
+            $openIncidents = $incStmt ? array_map('intval', $incStmt->fetchAll(PDO::FETCH_COLUMN)) : [];
+        }
+
+        $affectedServiceIds = $targetServiceId !== null ? [$targetServiceId] : [];
+        $updInc = $pdo->prepare("UPDATE incidents SET status = 'resolved', resolved_at = NOW(), updated_at = NOW() WHERE id = :id");
+        $insIncUpd = $pdo->prepare(
+            "INSERT INTO incident_updates (incident_id, status, message, created_by, created_at)
+             VALUES (:iid, 'resolved', :msg, :cby, NOW())"
+        );
+        $incSvcStmt = $pdo->prepare('SELECT service_id FROM incident_services WHERE incident_id = :iid');
+
+        foreach ($openIncidents as $iid) {
+            $updInc->execute([':id' => $iid]);
+            $insIncUpd->execute([':iid' => $iid, ':msg' => $resolutionNote, ':cby' => $adminId]);
+            $incSvcStmt->execute([':iid' => $iid]);
+            foreach ($incSvcStmt->fetchAll(PDO::FETCH_COLUMN) as $sid) {
+                $affectedServiceIds[] = (int) $sid;
+            }
+        }
+
+        // 2. Tìm lịch bảo trì đang chạy hoặc sắp tới liên quan tới dịch vụ
+        $openMaintenances = [];
+        if ($targetServiceId !== null) {
+            $mStmt = $pdo->prepare(
+                "SELECT DISTINCT m.id FROM maintenances m
+                 INNER JOIN maintenance_services ms ON ms.maintenance_id = m.id
+                 WHERE ms.service_id = :sid AND m.status IN ('in_progress', 'scheduled')"
+            );
+            $mStmt->execute([':sid' => $targetServiceId]);
+            $openMaintenances = array_map('intval', $mStmt->fetchAll(PDO::FETCH_COLUMN));
+        } else {
+            $mStmt = $pdo->query("SELECT id FROM maintenances WHERE status IN ('in_progress', 'scheduled')");
+            $openMaintenances = $mStmt ? array_map('intval', $mStmt->fetchAll(PDO::FETCH_COLUMN)) : [];
+        }
+
+        $updMaint = $pdo->prepare("UPDATE maintenances SET status = 'completed', updated_at = NOW() WHERE id = :id");
+        $mSvcStmt = $pdo->prepare('SELECT service_id FROM maintenance_services WHERE maintenance_id = :mid');
+        foreach ($openMaintenances as $mid) {
+            $updMaint->execute([':id' => $mid]);
+            $mSvcStmt->execute([':mid' => $mid]);
+            foreach ($mSvcStmt->fetchAll(PDO::FETCH_COLUMN) as $sid) {
+                $affectedServiceIds[] = (int) $sid;
+            }
+        }
+
+        // Nếu không có service nào được ghi nhận từ incident/maintenance, kiểm tra các dịch vụ đang khác operational
+        if ($targetServiceId === null && $affectedServiceIds === []) {
+            $nonOpStmt = $pdo->query("SELECT id FROM services WHERE status <> 'operational'");
+            if ($nonOpStmt) {
+                foreach ($nonOpStmt->fetchAll(PDO::FETCH_COLUMN) as $sid) {
+                    $affectedServiceIds[] = (int) $sid;
+                }
+            }
+        }
+
+        $affectedServiceIds = array_values(array_unique(array_filter($affectedServiceIds, fn($id) => $id > 0)));
+        $restoredServices = 0;
+        foreach ($affectedServiceIds as $sid) {
+            $resRec = reconcileServiceStatus(
+                $pdo,
+                $sid,
+                $adminId,
+                "Khôi phục bình thường theo báo cáo hoàn thành từ Phòng IT #{$announcementId}",
+                'operational',
+                true
+            );
+            if ($resRec !== null) {
+                $restoredServices++;
+            }
+        }
+
+        // Đánh dấu thông báo IT đã được xử lý khôi phục hoàn tất (và không giữ bản tin cảnh báo nữa)
+        $pdo->prepare(
+            'UPDATE it_channel_announcements
+             SET status = "archived", published_to_students = 0,
+                 action_taken = "restored_operational", processed_by = :pby, updated_at = NOW()
+             WHERE id = :id'
+        )->execute([':pby' => $adminId, ':id' => $announcementId]);
+
+        if ($ownsTx) {
+            $pdo->commit();
+        }
+
+        try {
+            $ip = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
+            $pdo->prepare(
+                'INSERT INTO activity_logs (user_id, username, action, target_type, target_id, details, ip_address, created_at)
+                 VALUES (:uid, :uname, "it_channel_restore_normal", "it_channel", :tid, :det, :ip, NOW())'
+            )->execute([
+                ':uid'   => $adminId,
+                ':uname' => $adminName,
+                ':tid'   => $announcementId,
+                ':det'   => "Admin khôi phục bình thường từ thông báo Phòng IT #{$announcementId}: đóng " . count($openIncidents) . " sự cố, hoàn tất " . count($openMaintenances) . " lịch bảo trì, khôi phục {$restoredServices} dịch vụ.",
+                ':ip'    => substr((string) $ip, 0, 45),
+            ]);
+        } catch (Throwable $ignore) {
+        }
+
+        return [
+            'ok'                     => true,
+            'resolved_incidents'     => count($openIncidents),
+            'completed_maintenances' => count($openMaintenances),
+            'restored_services'      => $restoredServices,
+        ];
+    } catch (Throwable $e) {
+        if ($ownsTx && $pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        error_log('[IT Channel Restore Normal Error] ' . $e->getMessage());
+        return ['ok' => false, 'error' => 'Không thể khôi phục trạng thái bình thường từ thông báo CNTT.'];
+    }
 }

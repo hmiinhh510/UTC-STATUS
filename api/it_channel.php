@@ -140,9 +140,15 @@ try {
                 'title'                 => (string) $row['title'],
                 'content'               => (string) $row['content'],
                 'external_ref'          => $row['external_ref'] ?? null,
+                'scheduled_at'          => $row['scheduled_at'] ?? null,
+                'expected_end'          => $row['expected_end'] ?? null,
                 'status'                => (string) $row['status'],
                 'status_label'          => $meta['status_label'],
                 'status_badge'          => $meta['status_badge'],
+                'action_taken'          => $row['action_taken'] ?? null,
+                'action_label'          => $meta['action_label'] ?? '',
+                'linked_incident_id'    => !empty($row['linked_incident_id']) ? (int) $row['linked_incident_id'] : null,
+                'linked_maintenance_id' => !empty($row['linked_maintenance_id']) ? (int) $row['linked_maintenance_id'] : null,
                 'published_to_students' => ((int) $row['published_to_students']) === 1,
                 'created_at'            => $created,
                 'created_at_fmt'        => $created !== '' ? date('H:i d/m/Y', strtotime($created)) : '',
@@ -246,6 +252,47 @@ try {
                 'message' => $newStatus === 'published'
                     ? "Đã duyệt và hiển thị thông báo #{$aid} tới sinh viên."
                     : "Đã cập nhật trạng thái thông báo #{$aid}.",
+            ]);
+        }
+
+        if ($action === 'publish_incident') {
+            $aid = (int) ($body['announcement_id'] ?? $body['id'] ?? 0);
+            $res = publishIncidentFromItAnnouncement($pdo, $aid, $adminId, $adminName, $body);
+            if (!$res['ok']) {
+                itChannelJson(422, ['success' => false, 'error' => $res['error'] ?? 'Không thể công bố sự cố.']);
+            }
+            itChannelJson(200, [
+                'success'     => true,
+                'incident_id' => $res['incident_id'],
+                'message'     => "Đã công bố Sự cố #{$res['incident_id']} từ thông báo Phòng ban IT #{$aid}.",
+            ]);
+        }
+
+        if ($action === 'schedule_maintenance') {
+            $aid = (int) ($body['announcement_id'] ?? $body['id'] ?? 0);
+            $res = scheduleMaintenanceFromItAnnouncement($pdo, $aid, $adminId, $adminName, $body);
+            if (!$res['ok']) {
+                itChannelJson(422, ['success' => false, 'error' => $res['error'] ?? 'Không thể lên lịch bảo trì.']);
+            }
+            itChannelJson(200, [
+                'success'        => true,
+                'maintenance_id' => $res['maintenance_id'],
+                'message'        => "Đã tạo Lịch bảo trì #{$res['maintenance_id']} từ thông báo Phòng ban IT #{$aid}.",
+            ]);
+        }
+
+        if ($action === 'restore_normal') {
+            $aid = (int) ($body['announcement_id'] ?? $body['id'] ?? 0);
+            $res = restoreNormalFromItAnnouncement($pdo, $aid, $adminId, $adminName, $body);
+            if (!$res['ok']) {
+                itChannelJson(422, ['success' => false, 'error' => $res['error'] ?? 'Không thể khôi phục bình thường.']);
+            }
+            itChannelJson(200, [
+                'success'                => true,
+                'resolved_incidents'     => $res['resolved_incidents'],
+                'completed_maintenances' => $res['completed_maintenances'],
+                'restored_services'      => $res['restored_services'],
+                'message'                => "Đã đóng {$res['resolved_incidents']} sự cố, hoàn tất {$res['completed_maintenances']} lịch bảo trì và khôi phục {$res['restored_services']} dịch vụ về Hoạt động tốt.",
             ]);
         }
 
